@@ -7,8 +7,8 @@ private final class SettingsGroup: NSView {
 final class SettingsView: NSView {
     private var prefs: Prefs
     private let onChange: (Prefs) -> Void
-    private let tabs = NSSegmentedControl(labels: ["外观", "待办", "浮窗", "同步"], trackingMode: .selectOne, target: nil, action: nil)
-    private let pages = [SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup()]
+    private let tabs = NSSegmentedControl(labels: ["外观", "待办", "浮窗", "同步", "关于"], trackingMode: .selectOne, target: nil, action: nil)
+    private let pages = [SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup()]
     private let syncButton = NSButton(title: "立即同步", target: nil, action: nil)
     private let guideButton = NSButton(title: "部署指南…", target: nil, action: nil)
     private let syncStatus = NSTextField(labelWithString: "")
@@ -22,7 +22,6 @@ final class SettingsView: NSView {
     private let onClose: (() -> Void)?
     private let onShowGuide: (() -> Void)?
     private let onCheckUpdate: (() -> Void)?
-    private let updateButton = NSButton(title: "检查更新…", target: nil, action: nil)
     private var cards: [NSView] = []
     private var headers: [NSTextField] = []
     private var notes: [NSTextField] = []
@@ -65,17 +64,11 @@ final class SettingsView: NSView {
         makeTaskPage()
         makeWindowPage()
         makeSyncPage()
+        makeAboutPage()
         changePage()
 
-        let hint = label("v" + AppVersion.current + " · 自动保存", in: self, x: 22, y: 497, width: 110, size: 12)
+        let hint = label("更改会自动保存", in: self, x: 22, y: 497, width: 200, size: 12)
         notes.append(hint)
-        updateButton.bezelStyle = .rounded
-        updateButton.controlSize = .small
-        updateButton.font = .systemFont(ofSize: 12)
-        updateButton.frame = NSRect(x: 143, y: 492, width: 100, height: 32)
-        updateButton.target = self
-        updateButton.action = #selector(checkUpdateTapped)
-        addSubview(updateButton)
         reset.frame = NSRect(x: 280, y: 492, width: 124, height: 32)
         reset.bezelStyle = .rounded
         reset.target = self
@@ -169,6 +162,49 @@ final class SettingsView: NSView {
         notes.append(syncStatus)
         let button = syncButton
         bindings.append { p in button.isEnabled = !p.syncURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+
+    private func makeAboutPage() {
+        let info = group("基本信息", page: 4, y: 0, rows: 4, rowHeight: 44)
+        _ = label("应用", in: info, x: 15, y: 13, width: 90, size: 13)
+        _ = label("QuickTodo · 快速待办", in: info, x: 110, y: 13, width: 250, size: 12)
+        _ = label("版本", in: info, x: 15, y: 57, width: 90, size: 13)
+        _ = label("v" + AppVersion.current + "（Build " + AppVersion.build + "）", in: info, x: 110, y: 57, width: 250, size: 12)
+        _ = label("文档", in: info, x: 15, y: 101, width: 90, size: 13)
+        let docsButton = NSButton(title: "打开完整文档 ↗", target: self, action: #selector(openDocsTapped))
+        docsButton.bezelStyle = .rounded
+        docsButton.controlSize = .small
+        docsButton.font = .systemFont(ofSize: 12)
+        docsButton.frame = NSRect(x: 108, y: 100, width: 130, height: 28)
+        info.addSubview(docsButton)
+        _ = label("源码", in: info, x: 15, y: 145, width: 90, size: 13)
+        let githubButton = NSButton(title: "GitHub 仓库 ↗", target: self, action: #selector(openGitHubTapped))
+        githubButton.bezelStyle = .rounded
+        githubButton.controlSize = .small
+        githubButton.font = .systemFont(ofSize: 12)
+        githubButton.frame = NSRect(x: 108, y: 144, width: 130, height: 28)
+        info.addSubview(githubButton)
+
+        let updateBox = group("检查更新", page: 4, y: 204, rows: 1, rowHeight: 54)
+        let detail = label("从同步服务端检查新版本；一键更新。", in: updateBox, x: 15, y: 18, width: 220, size: 12)
+        notes.append(detail)
+        let button = NSButton(title: "检查更新…", target: self, action: #selector(checkUpdateTapped))
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: 12)
+        button.frame = NSRect(x: 275, y: 12, width: 92, height: 30)
+        updateBox.addSubview(button)
+        let whereNote = label("数据：~/Library/Application Support/QuickTodo/tasks.json", in: pages[4], x: 3, y: 294, width: 375, size: 11)
+        notes.append(whereNote)
+    }
+
+    @objc private func openDocsTapped() {
+        if let url = URL(string: "https://6wenhao.github.io/QuickTodo/") { NSWorkspace.shared.open(url) }
+    }
+
+    @objc private func openGitHubTapped() {
+        if let url = URL(string: "https://github.com/6WENHAO/QuickTodo") { NSWorkspace.shared.open(url) }
     }
 
     private func textField(_ title: String, _ placeholder: String, _ key: WritableKeyPath<Prefs, String>, _ card: NSView, _ index: Int) {
@@ -316,6 +352,5 @@ final class SettingsView: NSView {
         date.textColor = value.tint
         date.isHidden = !value.showDates
         updateSyncStatus()
-        updateButton.contentTintColor = value.tint
     }
 }

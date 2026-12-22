@@ -46,6 +46,9 @@ for page in [1, 2] {
     precondition(tabs.sendAction(tabs.action!, to: tabs.target))
     snapshot(options, page == 1 ? "task-options" : "window-options")
 }
+tabs.selectedSegment = 4
+precondition(tabs.sendAction(tabs.action!, to: tabs.target))
+snapshot(options, "about-options")
 let slider = walkViews(options).compactMap { $0 as? NSSlider }.first { $0.maxValue == 100 }!
 slider.integerValue = 96
 precondition(slider.sendAction(slider.action!, to: slider.target))
@@ -455,7 +458,7 @@ precondition(NSApp.windows.filter { $0.isVisible }.count == visibleBeforeSetting
 precondition(panel.frame.size == NSSize(width: 420, height: 540))
 precondition(delegate.prefs.dimensions == NSSize(width: 420, height: 540))
 let embTabs = walkViews(panel.contentView!).compactMap { $0 as? NSSegmentedControl }.first!
-precondition(embTabs.segmentCount == 4 && embTabs.label(forSegment: 2) == "浮窗")
+precondition(embTabs.segmentCount == 5 && embTabs.label(forSegment: 2) == "浮窗" && embTabs.label(forSegment: 4) == "关于")
 precondition(walkViews(panel.contentView!).compactMap { $0 as? NSSlider }.contains { $0.maxValue == 20 })
 let embeddedGuide = walkViews(panel.contentView!).compactMap { $0 as? NSButton }.first { $0.title.contains("部署指南") }!
 _ = embeddedGuide.sendAction(embeddedGuide.action!, to: embeddedGuide.target)
