@@ -2,422 +2,250 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QuickTodo · 在线备忘录</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickTodo · macOS 菜单栏待办</title>
+<meta name="description" content="QuickTodo 是一个常驻 macOS 菜单栏的轻量待办工具。支持截止、重要程度、标签、进度、归档、只读分享和自托管同步。">
 <style>
-:root { color-scheme: light; --bg:#f2f7f6; --card:#fff; --ink:#112529; --muted:#5d7074; --line:#dce8e4; --tint:#007469; }
-* { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
-button,input,select { font:inherit; }
-button { cursor:pointer; }
-header { max-width:920px; margin:0 auto; padding:22px 20px 12px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.brand { font-weight:800; font-size:22px; display:flex; align-items:center; gap:10px; }
-.logo { width:32px; height:32px; border-radius:50%; background:var(--tint); color:#fff; display:grid; place-items:center; font-size:18px; }
-.who { color:var(--muted); font-size:14px; display:flex; align-items:center; gap:8px; }
-.link { background:none; border:0; color:var(--tint); font-weight:600; padding:4px 6px; }
-main { max-width:920px; margin:0 auto; padding:0 20px 60px; }
-.login { max-width:470px; margin:55px auto; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:32px; box-shadow:0 12px 40px rgba(20,60,55,.06); }
-.login h1 { margin:0 0 6px; font-size:26px; }
-.login p { color:var(--muted); margin:0 0 22px; }
-.login form { display:flex; gap:10px; }
-.login input { flex:1; min-width:0; border:1px solid #b9cfca; border-radius:10px; padding:10px 12px; background:#fff; color:var(--ink); }
-.login button { border:0; border-radius:10px; background:var(--tint); color:#fff; font-weight:700; padding:10px 18px; }
-.hint { margin-top:16px !important; font-size:13px; }
-.error { color:#b3261e !important; min-height:22px; margin:10px 0 0 !important; }
-.addform { display:flex; flex-wrap:wrap; gap:8px; background:#fff; border:1px solid var(--line); padding:12px; border-radius:14px; margin:6px 0 16px; }
-.addform input[type=text] { flex:1 1 300px; min-width:200px; border:1px solid #b9cfca; border-radius:9px; padding:8px 10px; }
-.addform select,.addform input[type=date] { border:1px solid #b9cfca; border-radius:9px; padding:7px 8px; background:#fff; color:var(--ink); }
-.addform button { border:0; border-radius:9px; background:var(--tint); color:#fff; font-weight:700; padding:8px 15px; }
-.toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:15px 0 10px; }
-.summary { color:var(--muted); font-size:14px; margin-right:auto; }
-select.sort { border:1px solid #b9cfca; background:#fff; border-radius:8px; padding:5px 8px; color:var(--ink); font-size:13px; }
-.tabs { display:flex; gap:4px; margin:0 0 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-.tabs button { border:0; background:transparent; padding:9px 13px; color:var(--muted); font-weight:600; border-bottom:3px solid transparent; }
-.tabs button[aria-selected="true"] { color:var(--tint); border-color:var(--tint); }
-.btn { border:1px solid #b9cfca; background:#fff; border-radius:8px; color:var(--tint); padding:5px 10px; font-size:13px; }
-.btn.plain { border:0; padding:2px 6px; background:transparent; }
-.btn.warn { color:#a64612; }
-.updated { color:var(--muted); font-size:12px; }
-.list { display:flex; flex-direction:column; gap:10px; }
-.task { display:flex; gap:12px; align-items:flex-start; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
-.task.archived { background:rgba(255,255,255,.50); }
-.tick { flex:0 0 24px; width:24px; height:24px; border-radius:50%; border:2px solid #a6c0ba; background:#fff; color:#fff; margin-top:2px; font-size:14px; padding:0; line-height:20px; }
-.task.done .tick { background:var(--tint); border-color:var(--tint); }
-.body { min-width:0; flex:1; }
-.title { font-size:17px; font-weight:650; overflow-wrap:anywhere; margin:0; }
-.task.done .title { color:var(--muted); text-decoration:line-through; }
-.meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:7px; font-size:13px; color:var(--muted); }
-.chip { display:inline-block; border-radius:6px; padding:1px 7px; font-size:12px; font-weight:600; }
-.chip.high { background:#ffe3df; color:#9d2414; }
-.chip.mid { background:#ffecd9; color:#9a5109; }
-.chip.low { background:#e5efff; color:#20508c; }
-.overdue { color:#c4261d; font-weight:600; }
-.tag { color:var(--tint); }
-.actions { display:flex; gap:2px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
-.progress { margin-top:10px; }
-.pbar { height:5px; border-radius:99px; background:#e0ece8; overflow:hidden; max-width:360px; }
-.pbar i { display:block; height:100%; background:var(--tint); border-radius:99px; }
-.ptext { font-size:12px; color:var(--muted); margin-top:4px; }
-details { margin-top:8px; }
-summary { cursor:pointer; color:var(--tint); font-size:13px; font-weight:600; }
-.steps { margin:7px 0 0; padding:0; list-style:none; }
-.steps li { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--muted); margin:4px 0; }
-.steps li.done .steplabel { text-decoration:line-through; }
-.steps input[type=checkbox] { accent-color: var(--tint); }
-.stepdel { border:0;background:transparent;color:#a44;font-size:16px;padding:0 4px; }
-.stepform { display:flex; gap:6px; margin-top:7px; }
-.stepform input { flex:1; min-width:0; border:1px solid #b9cfca; border-radius:8px; padding:5px 8px; font-size:13px; }
-.stepform button { border:0; border-radius:8px; background:var(--tint); color:#fff; padding:5px 10px; font-size:13px; }
-.editform { display:flex; flex-wrap:wrap; gap:7px; }
-.editform input[type=text] { flex:1 1 260px; border:1px solid #b9cfca; border-radius:8px; padding:6px 8px; }
-.editform select,.editform input[type=date] { border:1px solid #b9cfca; border-radius:8px; padding:5px 7px; background:#fff; }
-.empty { text-align:center; color:var(--muted); padding:50px 10px; font-size:15px; }
-[hidden] { display:none !important; }
-@media(max-width:620px){ header{padding-top:14px}.login{margin-top:25px;padding:24px}.login form{flex-direction:column}.task{padding:12px 13px}.actions{flex-direction:column;align-items:flex-end} }
+:root{color-scheme:light;--bg:#f4f6f2;--paper:#fff;--ink:#10221e;--muted:#5e716b;--line:#d6e0da;--line-strong:#b7c9c1;--green:#006c58;--green-deep:#005544;--soft:#e8f1ec;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--green);text-decoration:none}
+a:hover{color:var(--green-deep)}
+button{font:inherit}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 26px}
+.skip{position:absolute;left:-9999px;top:0;background:var(--ink);color:white;padding:8px 12px;z-index:99}
+.skip:focus{left:12px;top:12px}
+.site-header{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:rgba(244,246,242,.9);backdrop-filter:blur(14px)}
+.site-header .inner{display:flex;align-items:center;justify-content:space-between;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:9px;color:var(--ink);font-weight:760;letter-spacing:-.01em}
+.mark{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:var(--green);color:#fff;font-size:13px;font-weight:850;line-height:1}
+.nav{display:flex;align-items:center;gap:22px;font-size:13px;color:var(--muted)}
+.nav a{color:var(--muted)}
+.nav a:hover{color:var(--ink)}
+.nav a.gh{font-family:var(--mono);font-size:12px}
+.hero{padding:70px 0 40px}
+.hero-grid{display:grid;grid-template-columns:1fr .87fr;gap:52px;align-items:center}
+.kicker{display:flex;align-items:center;gap:8px;margin:0 0 20px;color:var(--muted);font:12px var(--mono);letter-spacing:.04em}
+.kicker::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
+h1{font-size:clamp(45px,5.7vw,76px);line-height:1.06;letter-spacing:-.046em;margin:0 0 24px;font-weight:790}
+code{font-family:var(--mono);font-size:.9em}
+.lede{font-size:18px;line-height:1.75;color:var(--muted);max-width:28em;margin:0 0 26px}
+.hero-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line-strong);background:var(--paper);color:var(--ink);border-radius:8px;padding:10px 17px;font-size:14px;font-weight:690;line-height:1.2}
+.btn:hover{border-color:var(--green);color:var(--green)}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.primary:hover{background:var(--green-deep);border-color:var(--green-deep);color:#fff}
+.btn .arrow{font-size:16px;line-height:1}
+.version-label{font:12px var(--mono);color:var(--muted)}
+.hero-note{margin:16px 0 0;color:var(--muted);font-size:12px}
+.hero-figure{margin:0;border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:7px;box-shadow:0 28px 70px rgba(12,49,43,.12)}
+.hero-figure img{display:block;width:100%;height:auto;border-radius:10px}
+.hero-figure figcaption{padding:8px 7px 4px;font-size:11px;color:var(--muted);text-align:center}
+.factbar{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:36px}
+.factbar .inner{display:grid;grid-template-columns:repeat(4,1fr)}
+.fact{padding:16px 20px 16px 0;border-left:1px solid var(--line);padding-left:20px;font-size:12px;color:var(--muted)}
+.fact:first-child{border-left:0;padding-left:0}
+.fact b{display:block;color:var(--ink);font-size:14px;font-weight:660;margin-bottom:2px}
+.section{padding:74px 0 10px}
+.eyebrow{font:11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--green);margin:0 0 12px}
+h2{font-size:clamp(30px,4vw,46px);line-height:1.2;letter-spacing:-.03em;margin:0 0 14px}
+.section-intro{font-size:16px;color:var(--muted);max-width:48em;margin:0 0 30px}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line);margin:0 0 38px}
+.feature{position:relative;padding:25px 24px 27px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:188px}
+.fnum{font:11px var(--mono);color:var(--muted);letter-spacing:.04em}
+.feature h3{font-size:17px;margin:27px 0 7px;letter-spacing:-.01em}
+.feature p{font-size:13.5px;line-height:1.75;color:var(--muted);margin:0}
+.panel-row{display:grid;grid-template-columns:1.05fr .95fr;gap:22px;align-items:stretch}
+.panel{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:26px 28px}
+.panel h3{font-size:18px;margin:0 0 8px}
+.panel p{font-size:13.5px;color:var(--muted);margin:0 0 10px}
+.download-panel{display:flex;align-items:center;justify-content:space-between;gap:28px}
+.download-panel h2{font-size:30px;margin-bottom:4px}
+.dl-meta{font:12px var(--mono);color:var(--muted);margin:0 0 11px !important}
+.dl-notes{min-height:22px;max-width:38em}
+.sha{font:11px var(--mono);color:var(--muted);word-break:break-all;max-width:50em;margin-top:13px !important}
+.sha code{color:var(--muted)}
+.dl-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0}
+.dl-side .btn{white-space:nowrap}
+.dl-side small{font-size:11px;color:var(--muted);text-align:right}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;counter-reset:step}
+.flow li{list-style:none;border-top:1px solid var(--line-strong);padding-top:14px;font-size:13.5px;color:var(--muted)}
+.flow li b{display:block;color:var(--ink);font-size:15px;margin-bottom:5px}
+.flow li::before{counter-increment:step;content:"0" counter(step);display:block;font:11px var(--mono);color:var(--green);margin-bottom:7px}
+.flow{margin:24px 0 0;padding:0}
+.terminal{background:#122623;color:#d6e9e0;border-radius:10px;padding:18px 20px;font:12.5px/1.7 var(--mono);overflow:auto;margin:0}
+.terminal .prompt{color:#7fbe9d}
+.terminal .comment{color:#90a9a2}
+.sync-copy h2{font-size:32px;margin-bottom:13px}
+.sync-copy p{font-size:14px;color:var(--muted);max-width:30em;margin:0 0 12px}
+.links{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:26px}
+.links a{display:block;padding:21px 22px;border-left:1px solid var(--line);color:var(--ink)}
+.links a:first-child{border-left:0;padding-left:0}
+.links a:hover{background:var(--soft)}
+.links span{display:block;font-size:11px;font-family:var(--mono);color:var(--green);margin-bottom:3px}
+.links b{display:block;font-size:15px}
+.links small{color:var(--muted);font-size:12px}
+footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;color:var(--muted);font-size:12px}
+.footer-inner{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.footer-links{display:flex;gap:18px}
+.footer-links a{color:var(--muted)}
+@media(max-width:900px){.hero-grid{grid-template-columns:1fr;gap:35px}.hero-figure{max-width:430px}.feature-grid{grid-template-columns:repeat(2,1fr)}.panel-row{grid-template-columns:1fr}.flow{grid-template-columns:1fr;gap:18px}.factbar .inner{grid-template-columns:repeat(2,1fr)}.fact{padding-left:15px}.fact:nth-child(odd){border-left:0;padding-left:0}.links{grid-template-columns:1fr}.links a{border-left:0;border-top:1px solid var(--line);padding-left:0}.links a:first-child{border-top:0}.download-panel{flex-direction:column;align-items:flex-start}.dl-side{align-items:flex-start}.dl-side small{text-align:left}}
+@media(max-width:560px){.wrap{padding:0 18px}.nav{gap:14px}.nav a:not(.gh){display:none}.hero{padding-top:42px}h1{font-size:45px}.lede{font-size:16px}.feature-grid{grid-template-columns:1fr}.section{padding-top:54px}.factbar .inner{grid-template-columns:1fr}.fact{border-left:0 !important;padding-left:0;border-top:1px solid var(--line)}.fact:first-child{border-top:0}.hero-figure{margin:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none !important;animation:none !important}}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand"><span class="logo">✓</span><span>QuickTodo</span></div>
-  <div class="who"><span id="whoLabel" hidden></span><button id="switchUser" class="link" hidden>切换用户</button></div>
+<a class="skip" href="#main">跳到内容</a>
+<header class="site-header">
+  <div class="wrap inner">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">✓</span><span>QuickTodo</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#features">功能</a>
+      <a href="#download">下载</a>
+      <a href="/app">网页版</a>
+      <a href="https://6wenhao.github.io/QuickTodo/">文档</a>
+      <a class="gh" href="https://github.com/6WENHAO/QuickTodo">GitHub</a>
+    </nav>
+  </div>
 </header>
-<main>
-  <section id="loginView" class="login">
-    <h1>在线备忘录</h1>
-    <p>输入在 QuickTodo「设置 → 同步」里使用的用户名，查看和更新已同步的待办。</p>
-    <form id="loginForm">
-      <input id="username" type="text" placeholder="输入用户名" autocomplete="username" maxlength="80" autofocus>
-      <button type="submit">进入</button>
-    </form>
-    <p id="loginError" class="error" role="alert"></p>
-    <p class="hint">用户名相同的数据显示在一起。这里的修改会同步回桌面版 QuickTodo。</p>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <p class="kicker">macOS 13+ · 菜单栏待办</p>
+          <h1>待办，<br>放在菜单栏。</h1>
+          <p class="lede">QuickTodo 是一个简单的待办工具。它常驻在菜单栏，鼠标移入就展开；用截止日期、重要程度、标签和进度把事理清楚。数据留在本机，同步也可以用自己的服务器。</p>
+          <div class="hero-actions">
+            <a class="btn primary" data-download href="/download/QuickTodo-1.3.2.zip">下载 macOS 版 <span class="arrow" aria-hidden="true">↓</span></a>
+            <a class="btn" href="/app">打开网页版 <span aria-hidden="true">→</span></a>
+            <span class="version-label">v<span data-version>1.3.2</span></span>
+          </div>
+          <p class="hero-note">没有账号系统。第一次打开填一个同步用户名即可，也可以完全离线使用。</p>
+        </div>
+        <figure class="hero-figure">
+          <img src="/assets/app-light.png" width="840" height="1080" alt="QuickTodo macOS 窗口：按截止时间分组的待办列表，每行右侧有更多操作按钮" loading="eager">
+          <figcaption>macOS 窗口，420 × 540</figcaption>
+        </figure>
+      </div>
+    </div>
   </section>
-  <section id="tasksView" hidden>
-    <form id="addForm" class="addform">
-      <input id="newTitle" type="text" placeholder="添加备忘：标题；可写 #标签" maxlength="500" required>
-      <select id="newImportance" aria-label="重要程度"><option value="0">高</option><option value="1" selected>中</option><option value="2">低</option></select>
-      <input id="newDeadline" type="date" aria-label="截止日期">
-      <button type="submit">添加</button>
-    </form>
-    <div class="toolbar">
-      <div id="summary" class="summary"></div>
-      <select id="sortBy" class="sort" aria-label="排序"><option value="deadline">按截止时间</option><option value="importance">按重要程度</option><option value="created">按创建时间</option><option value="completed">按完成时间</option></select>
-      <button id="archiveDone" class="btn warn" type="button">归档已完成</button>
-      <button id="refresh" class="btn" type="button">刷新</button>
-      <span id="updated" class="updated"></span>
+
+  <div class="factbar">
+    <div class="wrap inner">
+      <div class="fact"><b>本地优先</b>数据先保存在本机</div>
+      <div class="fact"><b>同步可选</b>同一个用户名就是同一份数据</div>
+      <div class="fact"><b>只读分享</b>随机 token，默认 7 天有效</div>
+      <div class="fact"><b>自动更新</b>检查、下载、校验、重启</div>
     </div>
-    <div class="tabs" role="tablist">
-      <button role="tab" data-filter="pending" aria-selected="true">未完成</button>
-      <button role="tab" data-filter="done" aria-selected="false">已完成</button>
-      <button role="tab" data-filter="archived" aria-selected="false">已归档</button>
-      <button role="tab" data-filter="all" aria-selected="false">全部</button>
+  </div>
+
+  <section class="section" id="features">
+    <div class="wrap">
+      <p class="eyebrow">What it does</p>
+      <h2>常用的都在，<br>边角没有。</h2>
+      <p class="section-intro">按按钮能想到一个工具该有的样子：能记、能找、能同步。没有多余入口。</p>
+      <div class="feature-grid">
+        <article class="feature"><span class="fnum">01</span><h3>菜单栏浮窗</h3><p>鼠标移入展开，移开自动收起；也可以固定在桌面浮窗。窗口统一 420 × 540。</p></article>
+        <article class="feature"><span class="fnum">02</span><h3>六种视图</h3><p>按截止、重要、时间、完成、标签、归档查看。已完成只出现在「完成」视图。</p></article>
+        <article class="feature"><span class="fnum">03</span><h3>标签与进度</h3><p>标题里写 <code>#标签</code>；点标题展开进度清单。每个任务都可以有子步骤。</p></article>
+        <article class="feature"><span class="fnum">04</span><h3>只读分享</h3><p>每条待办可生成 7 天有效的只读链接。对方打开后可以一键导入 macOS App。</p></article>
+        <article class="feature"><span class="fnum">05</span><h3>自托管同步</h3><p>服务端只有一个 Python 文件，无第三方依赖。数据按用户名存成 JSON，可选开启。</p></article>
+        <article class="feature"><span class="fnum">06</span><h3>一键更新</h3><p>启动时检查更新，也可以在「设置 → 关于」里手动检查。确认后下载、校验并重启。</p></article>
+      </div>
     </div>
-    <p id="editError" class="error" role="alert"></p>
-    <div id="list" class="list"></div>
-    <div id="empty" class="empty" hidden>这里还没有符合条件的备忘。</div>
+  </section>
+
+  <section class="section" id="download">
+    <div class="wrap">
+      <div class="panel download-panel">
+        <div>
+          <p class="eyebrow">Download</p>
+          <h2>QuickTodo for macOS</h2>
+          <p class="dl-meta">版本 <span data-version>1.3.2</span> · macOS 13+ · 约 453 KB</p>
+          <p class="dl-notes" id="release-notes">设置新增「关于」标签页：显示应用名称、版本 / Build、文档与 GitHub 链接，并集中提供「检查更新…」按钮。</p>
+          <p class="sha">SHA-256 <code id="release-sha">c98f533d40a9b4cdcc5eb1e1b5bc084d0448ce475461495a8c742612ed2f36ab</code></p>
+        </div>
+        <div class="dl-side">
+          <a class="btn primary" data-download href="/download/QuickTodo-1.3.2.zip">下载 zip <span class="arrow" aria-hidden="true">↓</span></a>
+          <a class="btn" href="https://6wenhao.github.io/QuickTodo/#quickstart">安装步骤</a>
+          <small>解压后打开 QuickTodo.app<br>首次打开如提示，可右键 → 打开</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="start">
+    <div class="wrap">
+      <p class="eyebrow">Start</p>
+      <h2>三步开始。</h2>
+      <ol class="flow">
+        <li><b>下载并打开</b>解压 zip，打开 QuickTodo.app。它会待在菜单栏。</li>
+        <li><b>填一个用户名</b>同步地址默认就是本站。第一次启动时填写；不填也能离线使用。</li>
+        <li><b>记下第一件事</b>输入标题，选择重要程度和截止日期，按回车。</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" id="sync">
+    <div class="wrap panel-row">
+      <div class="sync-copy">
+        <p class="eyebrow">Sync / Web</p>
+        <h2>同步是可选的。<br>服务器在你自己手里。</h2>
+        <p>macOS 客户端、网页版和同步服务端共用同一个用户名。服务端没有账号系统，只有一份按用户名分开的 JSON 数据和一个 Python 脚本。</p>
+        <p>网页版在 <a href="/app">/app</a>：输入在 App 里设置的用户名，就能查看和修改同一份待办。</p>
+      </div>
+      <pre class="terminal" aria-label="服务端启动示例"><span class="comment"># 只需要 Python 3 标准库</span>
+<span class="prompt">$</span> cd server
+<span class="prompt">$</span> python3 sync_server.py --port 8787
+
+<span class="comment"># 默认地址：http://127.0.0.1:8787</span>
+<span class="comment"># 数据：data/&lt;用户名&gt;.json</span>
+<span class="comment"># 在「设置 → 同步」填地址与用户名</span></pre>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="links">
+        <a href="https://6wenhao.github.io/QuickTodo/"><span>DOCS</span><b>完整文档 <span aria-hidden="true">↗</span></b><small>功能、API、部署与更新日志</small></a>
+        <a href="/app"><span>WEB</span><b>网页版 <span aria-hidden="true">→</span></b><small>不用安装，填写用户名即可使用</small></a>
+        <a href="https://github.com/6WENHAO/QuickTodo"><span>SOURCE</span><b>GitHub 源码 <span aria-hidden="true">↗</span></b><small>Swift 客户端、服务端与文档</small></a>
+      </div>
+    </div>
   </section>
 </main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <span>QuickTodo · macOS 菜单栏待办</span>
+    <span class="footer-links"><a href="https://6wenhao.github.io/QuickTodo/">文档</a><a href="/api/update">更新清单</a><a href="https://github.com/6WENHAO/QuickTodo">GitHub</a></span>
+  </div>
+</footer>
+
 <script>
 (function () {
-  var APPLE = 978307200;
-  var currentUser = '';
-  var tasks = [];
-  var filter = 'pending';
-  var sortBy = 'deadline';
-  var editingId = null;
-  var openSteps = {};
-  var busy = false;
-  var refreshTimer = null;
-  var $ = function (id) { return document.getElementById(id); };
+  var q = new URLSearchParams(location.search);
+  if (q.has('user')) { location.replace('/app' + location.search + location.hash); return; }
 
-  function fromDate(v) {
-    if (v === null || v === undefined) return null;
-    var d = new Date((Number(v) + APPLE) * 1000);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  function toApple(d) { return Math.floor(d.getTime() / 1000) - APPLE; }
-  function nowApple() { return Date.now() / 1000 - APPLE; }
-  function startOfDay(d) { var x = new Date(d.getTime()); x.setHours(0,0,0,0); return x; }
-  function dayDiff(d) { return Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000); }
-  function pad(n) { return n < 10 ? '0' + n : '' + n; }
-  function deadlineLabel(d) {
-    var n = dayDiff(d);
-    if (n === 0) return '今天截止';
-    if (n === 1) return '明天截止';
-    if (n === -1) return '昨天截止';
-    if (n < 0) return '已逾期 ' + Math.abs(n) + ' 天';
-    if (n < 7) return n + ' 天后截止';
-    return (d.getMonth()+1) + '月' + d.getDate() + '日截止';
-  }
-  function elapsedLabel(d) {
-    var n = dayDiff(d);
-    if (n === 0) return '今天';
-    if (n === -1) return '昨天';
-    return (d.getMonth()+1) + '月' + d.getDate() + '日';
-  }
-  function dateInputValue(v) {
-    var d = fromDate(v); if (!d) return '';
-    return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
-  }
-  function appleFromDateInput(v) {
-    if (!v) return null;
-    var p = v.split('-').map(Number);
-    if (p.length !== 3) return null;
-    return toApple(new Date(p[0], p[1]-1, p[2]));
-  }
-  function parseHashtags(raw) {
-    var words = [], tags = [];
-    raw.split(/\s+/).forEach(function(token) {
-      if (!token) return;
-      var parts = token.split('#');
-      if (parts.length > 1) {
-        if (parts[0]) words.push(parts[0]);
-        parts.slice(1).forEach(function(p) {
-          p = p.replace(/[,，。.;；!！?？]+$/g, '');
-          if (p && tags.indexOf(p) < 0) tags.push(p);
-        });
-      } else { words.push(token); }
+  function setText(sel, value) { document.querySelectorAll(sel).forEach(function (el) { el.textContent = value; }); }
+  function setDownload(info) {
+    if (!info || !info.version) return;
+    setText('[data-version]', info.version);
+    document.querySelectorAll('[data-download]').forEach(function (a) {
+      a.href = info.url || ('/download/QuickTodo-' + info.version + '.zip');
+      a.setAttribute('download', 'QuickTodo-' + info.version + '.zip');
     });
-    return {title: words.join(' '), tags: tags};
+    if (info.sha256) setText('#release-sha', info.sha256);
+    if (info.notes) setText('#release-notes', info.notes);
   }
-  function titleWithTags(t) {
-    return (Array.isArray(t.tags) && t.tags.length ? t.tags.map(function(x){return '#'+x;}).join(' ') + ' ' : '') + (t.title || '');
-  }
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text !== undefined) n.textContent = text;
-    return n;
-  }
-  function uid() {
-    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-    var b = []; for (var i=0;i<16;i++) b.push(Math.floor(Math.random()*256));
-    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
-    return b.map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
-  }
-  function setMessage(msg) { $('editError').textContent = msg || ''; }
-
-  function applySort(arr) {
-    return arr.sort(function(a, b) {
-      if (!!a.archived !== !!b.archived) return a.archived ? 1 : -1;
-      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
-      if (sortBy === 'importance') {
-        if (a.importance !== b.importance) return a.importance - b.importance;
-      }
-      if (sortBy === 'created') return (Number(b.createdAt)||0) - (Number(a.createdAt)||0);
-      if (sortBy === 'completed') return (Number(b.completedAt)||0) - (Number(a.completedAt)||0);
-      var ad = fromDate(a.deadline), bd = fromDate(b.deadline);
-      if (ad && bd) return ad - bd;
-      if (ad) return -1;
-      if (bd) return 1;
-      return (Number(b.createdAt)||0) - (Number(a.createdAt)||0);
-    });
-  }
-  function render() {
-    var list = $('list'); list.textContent = '';
-    var pending = tasks.filter(function(t) { return !t.done && !t.archived; }).length;
-    var done = tasks.filter(function(t) { return t.done && !t.archived; }).length;
-    var archived = tasks.filter(function(t) { return t.archived; }).length;
-    $('summary').textContent = '共 ' + tasks.length + ' 条 · 未完成 ' + pending + ' · 已完成 ' + done + ' · 已归档 ' + archived;
-    var labels = {pending:'未完成',done:'已完成',archived:'已归档',all:'全部'};
-    Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function(b) {
-      var k = b.getAttribute('data-filter');
-      b.textContent = labels[k] + (k === 'pending' ? ' ' + pending : k === 'done' ? ' ' + done : k === 'archived' ? ' ' + archived : ' ' + tasks.length);
-    });
-    var shown = tasks.filter(function(t) {
-      if (filter === 'archived') return !!t.archived;
-      if (filter === 'done') return !!t.done && !t.archived;
-      if (filter === 'pending') return !t.done && !t.archived;
-      return true;
-    });
-    applySort(shown);
-    $('empty').hidden = shown.length > 0;
-    shown.forEach(function(t) { list.appendChild(taskElement(t)); });
-  }
-
-  function taskElement(t) {
-    var card = el('article', 'task' + (t.done ? ' done' : '') + (t.archived ? ' archived' : ''));
-    var tick = el('button', 'tick', t.done ? '✓' : '○');
-    tick.type = 'button'; tick.title = t.done ? '标记为未完成' : '标记为已完成';
-    tick.setAttribute('aria-label', tick.title);
-    tick.addEventListener('click', function() { toggleDone(t.id); });
-    var body = el('div', 'body');
-    if (editingId === t.id) { body.appendChild(editForm(t)); card.appendChild(tick); card.appendChild(body); return card; }
-
-    var top = el('div', 'topline');
-    top.style.display = 'flex'; top.style.gap = '8px'; top.style.alignItems = 'flex-start';
-    var title = el('h2', 'title', t.title || '（无标题）'); title.style.flex = '1';
-    top.appendChild(title);
-    var actions = el('div', 'actions');
-    var edit = el('button', 'btn plain', '编辑'); edit.type='button'; edit.addEventListener('click', function(){ editingId = t.id; setMessage(''); render(); });
-    var arch = el('button', 'btn plain', t.archived ? '恢复' : '归档'); arch.type='button'; arch.addEventListener('click', function(){ toggleArchive(t.id); });
-    actions.appendChild(edit); actions.appendChild(arch); top.appendChild(actions);
-    body.appendChild(top);
-
-    var meta = el('div', 'meta');
-    var impLabel = ['高','中','低'][Number(t.importance)];
-    if (impLabel) meta.appendChild(el('span', 'chip ' + ['high','mid','low'][Number(t.importance)], impLabel));
-    var dl = fromDate(t.deadline);
-    if (dl) {
-      var over = !t.done && dayDiff(dl) < 0;
-      meta.appendChild(el('span', over ? 'overdue' : '', deadlineLabel(dl)));
-    }
-    if (t.done) {
-      var ct = fromDate(t.completedAt);
-      if (ct) meta.appendChild(el('span', '', '完成于 ' + elapsedLabel(ct) + ' ' + pad(ct.getHours()) + ':' + pad(ct.getMinutes())));
-    }
-    if (t.archived) meta.appendChild(el('span', '', '已归档'));
-    (Array.isArray(t.tags) ? t.tags : []).forEach(function(tag) { meta.appendChild(el('span', 'tag', '#' + tag)); });
-    body.appendChild(meta);
-
-    var steps = Array.isArray(t.progress) ? t.progress : [];
-    if (steps.length || openSteps[t.id]) {
-      var count = steps.filter(function(s){return s.done;}).length;
-      if (steps.length) {
-        var pct = Math.round(count * 100 / steps.length);
-        var p = el('div', 'progress');
-        var bar = el('div', 'pbar'); var fill = el('i'); fill.style.width = pct + '%'; bar.appendChild(fill); p.appendChild(bar);
-        p.appendChild(el('div', 'ptext', '进度 ' + count + '/' + steps.length + ' · ' + pct + '%'));
-        body.appendChild(p);
-      }
-    }
-    var det = document.createElement('details');
-    det.open = !!openSteps[t.id];
-    det.addEventListener('toggle', function() { openSteps[t.id] = det.open; });
-    det.appendChild(el('summary', '', steps.length ? '查看进度清单 (' + steps.filter(function(s){return s.done;}).length + '/' + steps.length + ')' : '添加进度清单'));
-    var ul = el('ul', 'steps');
-    steps.forEach(function(s) {
-      var li = el('li', s.done ? 'done' : '');
-      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!s.done;
-      cb.addEventListener('change', function(){ toggleStep(t.id, s.id); });
-      var lab = el('span', 'steplabel', s.title || ''); lab.style.flex = '1';
-      var x = el('button', 'stepdel', '×'); x.type = 'button'; x.title = '删除进度项';
-      x.addEventListener('click', function(){ deleteStep(t.id, s.id); });
-      li.appendChild(cb); li.appendChild(lab); li.appendChild(x); ul.appendChild(li);
-    });
-    det.appendChild(ul);
-    var sf = document.createElement('form'); sf.className = 'stepform';
-    var si = document.createElement('input'); si.placeholder = '添加进度项，回车保存'; si.maxLength = 200;
-    var sb = document.createElement('button'); sb.textContent = '添加'; sb.type = 'submit';
-    sf.appendChild(si); sf.appendChild(sb);
-    sf.addEventListener('submit', function(e) { e.preventDefault(); var v = si.value.trim(); if (!v) return; addStep(t.id, v); });
-    det.appendChild(sf);
-    body.appendChild(det);
-
-    card.appendChild(tick); card.appendChild(body);
-    return card;
-  }
-
-  function editForm(t) {
-    var f = document.createElement('form'); f.className = 'editform';
-    var ti = document.createElement('input'); ti.type='text'; ti.value = titleWithTags(t); ti.required = true; ti.maxLength=500; ti.placeholder='标题，可写 #标签';
-    var im = document.createElement('select'); ['高','中','低'].forEach(function(lab, i) { var o=document.createElement('option'); o.value=i; o.textContent=lab; if(Number(t.importance)===i)o.selected=true; im.appendChild(o); });
-    var dl = document.createElement('input'); dl.type='date'; dl.value = dateInputValue(t.deadline);
-    var ok = document.createElement('button'); ok.className='btn'; ok.textContent='保存'; ok.type='submit';
-    var cc = document.createElement('button'); cc.className='btn'; cc.textContent='取消'; cc.type='button'; cc.addEventListener('click', function(){ editingId=null; render(); });
-    f.appendChild(ti); f.appendChild(im); f.appendChild(dl); f.appendChild(ok); f.appendChild(cc);
-    f.addEventListener('submit', function(e) {
-      e.preventDefault();
-      var p = parseHashtags(ti.value.trim());
-      if (!p.title) { ti.focus(); return; }
-      commitChange(function(draft) {
-        var x = draft.find(function(z){return z.id===t.id;}); if(!x) return;
-        x.title=p.title; x.tags=p.tags; x.importance=Number(im.value); x.deadline=appleFromDateInput(dl.value); x.updatedAt=nowApple();
-      });
-      editingId=null; setMessage(''); render();
-    });
-    setTimeout(function(){ ti.focus(); }, 0);
-    return f;
-  }
-
-  function commitChange(mutator) {
-    if (busy) { setMessage('正在保存，请稍候…'); return; }
-    busy = true; setMessage('正在保存…');
-    var draft = JSON.parse(JSON.stringify(tasks));
-    mutator(draft);
-    tasks = draft; render();
-    fetch('/api/sync', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user: currentUser, tasks: draft})})
-      .then(function(r){ if(!r.ok) throw new Error('服务器返回 '+r.status); return r.json(); })
-      .then(function(data){ tasks = Array.isArray(data.tasks) ? data.tasks : draft; render(); var d=new Date(); $('updated').textContent='已保存 '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); setMessage(''); })
-      .catch(function(err){ setMessage('保存失败：' + (err && err.message ? err.message : '无法连接服务器')); })
-      .finally(function(){ busy=false; });
-  }
-  function findTask(id) { return tasks.find(function(t){return t.id===id;}); }
-  function toggleDone(id) {
-    commitChange(function(draft){ var t=draft.find(function(x){return x.id===id;}); if(!t)return; t.done=!t.done; t.completedAt=t.done?nowApple():null; t.updatedAt=nowApple(); });
-  }
-  function toggleArchive(id) {
-    commitChange(function(draft){ var t=draft.find(function(x){return x.id===id;}); if(!t)return; t.archived=!t.archived; t.archivedAt=t.archived?nowApple():null; t.updatedAt=nowApple(); });
-  }
-  function toggleStep(tid, sid) {
-    commitChange(function(draft){ var t=draft.find(function(x){return x.id===tid;}); if(!t)return; var s=(t.progress||[]).find(function(y){return y.id===sid;}); if(!s)return; s.done=!s.done; t.updatedAt=nowApple(); });
-  }
-  function deleteStep(tid, sid) {
-    commitChange(function(draft){ var t=draft.find(function(x){return x.id===tid;}); if(!t)return; t.progress=(t.progress||[]).filter(function(y){return y.id!==sid;}); t.updatedAt=nowApple(); });
-  }
-  function addStep(tid, text) {
-    openSteps[tid]=true;
-    commitChange(function(draft){ var t=draft.find(function(x){return x.id===tid;}); if(!t)return; if(!Array.isArray(t.progress))t.progress=[]; t.progress.push({id:uid(),title:text,done:false}); t.updatedAt=nowApple(); });
-  }
-  function archiveDone() {
-    commitChange(function(draft){ var now=nowApple(); draft.forEach(function(t){ if(t.done&&!t.archived){ t.archived=true; t.archivedAt=now; t.updatedAt=now; } }); });
-  }
-
-  function setLoginError(msg) { $('loginError').textContent = msg || ''; }
-  function showLogin() {
-    $('loginView').hidden = false; $('tasksView').hidden = true;
-    $('whoLabel').hidden = true; $('switchUser').hidden = true;
-    if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
-    $('username').focus();
-  }
-  function showTasks(user) {
-    $('loginView').hidden = true; $('tasksView').hidden = false;
-    $('whoLabel').hidden = false; $('switchUser').hidden = false;
-    $('whoLabel').textContent = '当前用户：' + user;
-    if (refreshTimer) clearInterval(refreshTimer);
-    refreshTimer = setInterval(function() { if(!busy && editingId===null) load(user, true); }, 20000);
-  }
-  function load(user, silent) {
-    if (busy) return;
-    busy = true;
-    if (!silent) $('updated').textContent = '加载中…';
-    fetch('/api/tasks?user=' + encodeURIComponent(user), {cache:'no-store'})
-      .then(function(r) { if (!r.ok) throw new Error('服务器返回 ' + r.status); return r.json(); })
-      .then(function(data) {
-        tasks = Array.isArray(data.tasks) ? data.tasks : [];
-        currentUser = user;
-        localStorage.setItem('quicktodo.username', user);
-        setLoginError('');
-        showTasks(user); render();
-        var d=new Date(); $('updated').textContent='已更新 '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
-      })
-      .catch(function(err) { setLoginError('加载失败：' + (err && err.message ? err.message : '无法连接服务器')); if(!silent) showLogin(); })
-      .finally(function() { busy = false; });
-  }
-
-  $('loginForm').addEventListener('submit', function(e) {
-    e.preventDefault(); var name=$('username').value.trim(); if(!name){setLoginError('请输入用户名');return;} load(name,false);
-  });
-  $('switchUser').addEventListener('click', function() {
-    localStorage.removeItem('quicktodo.username'); tasks=[]; currentUser=''; editingId=null; openSteps={}; history.replaceState(null,'',location.pathname); showLogin();
-  });
-  $('refresh').addEventListener('click', function(){ if(currentUser) load(currentUser,true); });
-  $('archiveDone').addEventListener('click', archiveDone);
-  $('sortBy').addEventListener('change', function(){ sortBy=$('sortBy').value; render(); });
-  $('addForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    var raw=$('newTitle').value.trim(); var p=parseHashtags(raw);
-    if(!p.title){ $('newTitle').focus(); return; }
-    var now=nowApple();
-    var task={id:uid(),title:p.title,deadline:appleFromDateInput($('newDeadline').value),importance:Number($('newImportance').value),done:false,createdAt:now,tags:p.tags,completedAt:null,progress:[],archived:false,archivedAt:null,updatedAt:now};
-    commitChange(function(draft){ draft.push(task); });
-    $('newTitle').value=''; $('newDeadline').value='';
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function(btn) {
-    btn.addEventListener('click', function(){ filter=btn.getAttribute('data-filter'); Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function(b){ b.setAttribute('aria-selected', b===btn?'true':'false'); }); render(); });
-  });
-  var q = new URLSearchParams(location.search).get('user') || localStorage.getItem('quicktodo.username') || '';
-  if (q) { $('username').value=q; load(q,false); }
+  var fallback = { version: '1.3.2', url: '/download/QuickTodo-1.3.2.zip' };
+  fetch('/api/update', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    .then(setDownload).catch(function () { setDownload(fallback); });
 })();
 </script>
 </body>

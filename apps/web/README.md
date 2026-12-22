@@ -1,10 +1,16 @@
-# QuickTodo 网页版
+# QuickTodo Web
 
 返回 [项目总览](../README.md)。
 
-在线版是一个单页 HTML：`index.html`。它由 [server/sync_server.py](../../server/sync_server.py) 在 `/` 与 `/index.html` 提供；服务端优先读取本目录的文件，单独部署脚本时回退到内嵌 PAGE。
+本目录有两个页面：
 
-## 功能
+- `index.html`：产品首页，展示下载、网页版入口和基本功能，位于 `/`。
+- `app.html`：在线待办网页版，位于 `/app`。
+- `assets/app-light.png`：首页截图。
+
+页面由 [server/sync_server.py](../../server/sync_server.py) 提供；服务端优先读取本目录的文件，单独部署脚本时回退到内嵌 PAGE。`/assets/...` 提供首页静态图片。
+
+## 网页版功能
 
 - 输入用户名即可新增/编辑/完成/归档/恢复任务
 - 管理 `#` 标签和进度清单，按状态筛选和排序
@@ -16,4 +22,4 @@
     # 在仓库根目录
     cd server && python3 sync_server.py --port 8787
 
-然后打开 `http://服务器地址:8787/`；可用 `?user=用户名` 预填用户名。接口协议与部署说明见 [server/README.md](../../server/README.md)。
+首页：`http://服务器地址:8787/`。网页版：`http://服务器地址:8787/app`，可用 `?user=用户名` 预填用户名；旧的 `/?user=…` 会自动跳到 `/app/?user=…`。接口协议与部署说明见 [server/README.md](../../server/README.md)。

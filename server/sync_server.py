@@ -442,16 +442,41 @@ summary { cursor:pointer; color:var(--tint); font-size:13px; font-weight:600; }
 '''
 
 
-WEB_PAGE_FILE = Path(__file__).resolve().parent.parent / "apps" / "web" / "index.html"
+def web_root():
+    here = Path(__file__).resolve().parent
+    for d in (here / "web", here.parent / "apps" / "web"):
+        if d.is_dir(): return d
+    return None
+
+
+def web_file(name):
+    root = web_root()
+    if root is None: return None
+    try:
+        root = root.resolve()
+        p = (root / name).resolve()
+        p.relative_to(root)
+        return p if p.is_file() else None
+    except Exception:
+        return None
+
 
 def page_bytes():
-    """网页版优先读取仓库里的 apps/web/index.html；单文件部署时回退到内嵌 PAGE。"""
-    try:
-        if WEB_PAGE_FILE.is_file():
-            return WEB_PAGE_FILE.read_bytes()
-    except OSError:
-        pass
+    """网页版 /app：优先读取 apps/web/app.html；单文件部署时回退到内嵌 PAGE。"""
+    p = web_file("app.html")
+    if p:
+        try: return p.read_bytes()
+        except OSError: pass
     return PAGE.encode("utf-8")
+
+
+def home_page_bytes():
+    """产品首页 /：读取 apps/web/index.html；缺失时回退到在线网页版。"""
+    p = web_file("index.html")
+    if p:
+        try: return p.read_bytes()
+        except OSError: pass
+    return page_bytes()
 
 class State:
     def __init__(self, path):
@@ -683,12 +708,27 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            data = page_bytes()
+        if url.path in ("/", "/index.html", "/app", "/app/", "/app.html"):
+            data = home_page_bytes() if url.path in ("/", "/index.html") else page_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if url.path.startswith("/assets/"):
+            name = urllib.parse.unquote(url.path[len("/assets/"):])
+            p = web_file("assets/" + name) if name and "/" not in name and ".." not in name else None
+            if p is None: return self.send_json(404, {"error": "not found"})
+            ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml"}.get(p.suffix.lower())
+            if ctype is None: return self.send_json(404, {"error": "not found"})
+            try: data = p.read_bytes()
+            except OSError: return self.send_json(404, {"error": "not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=3600")
             self.end_headers()
             self.wfile.write(data)
             return

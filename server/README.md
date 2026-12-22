@@ -10,12 +10,12 @@
 - 默认监听 `0.0.0.0:8787`，可用 `--host`、`--port` 调整。
 - 数据目录默认是 `server/data/`，可用 `--data` 指定。每个用户名一个 JSON 文件：`data/<URL 编码用户名>.json`，内容为 `{"user":"用户名","revision":N,"tasks":[...]}`。分享快照在 `data/shares/<token>.json`。
 - 从旧版合并的 `sync-server.json` 首次启动时，会自动拆成按用户文件并把旧文件改名为 `sync-server.json.migrated` 备份。
-- 网页版读取仓库的 [apps/web/index.html](../apps/web/index.html)；单独复制 `sync_server.py` 到服务器部署时，会回退到脚本内嵌的 PAGE，不需要额外文件。
+- 根 `/` 是产品首页 [apps/web/index.html](../apps/web/index.html)；网页版在 `/app`，读取 [apps/web/app.html](../apps/web/app.html)；`/assets/` 提供首页截图。单独复制 `sync_server.py` 到服务器部署时会回退到脚本内嵌的 PAGE。
 - 线上目前部署在 `/opt/quicktodo-sync/sync_server.py`，服务名 `quicktodo-sync`，数据在 `/opt/quicktodo-sync/data/`。
 
 ## 网页版
 
-打开 `http://服务器地址:8787/` 即进入在线版，可用 `?user=用户名` 预填用户名。功能：新增/编辑/完成/归档/恢复任务，管理 `#` 标签、进度清单，按状态筛选排序，修改自动同步到桌面版。
+根地址 `/` 是产品首页；打开 `http://服务器地址:8787/app` 进入在线版，可用 `?user=用户名` 预填用户名。功能：新增/编辑/完成/归档/恢复任务，管理 `#` 标签、进度清单，按状态筛选排序，修改自动同步到桌面版。
 
 ## 接口
 

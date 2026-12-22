@@ -66,7 +66,7 @@
       <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 原生浮窗、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、一键导入和自动更新。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.3.2.zip">下载 macOS 1.3.2</a>
-        <a class="btn" href="https://quicktodo.askhow.top/">打开网页版</a>
+        <a class="btn" href="https://quicktodo.askhow.top/app">打开网页版</a>
         <a class="btn ghost" href="https://github.com/6WENHAO/QuickTodo">GitHub 源码</a>
       </div>
       <figure class="hero-shot">
@@ -88,7 +88,7 @@
         <thead><tr><th>平台</th><th>状态</th><th>入口</th></tr></thead>
         <tbody>
           <tr><td>macOS</td><td><span class="badge ok">已实现</span></td><td>AppKit / Swift 原生客户端，见下方文档</td></tr>
-          <tr><td>网页版</td><td><span class="badge ok">已实现</span></td><td><a href="https://quicktodo.askhow.top/">quicktodo.askhow.top</a>，由同步服务提供</td></tr>
+          <tr><td>网页版</td><td><span class="badge ok">已实现</span></td><td><a href="https://quicktodo.askhow.top/app">quicktodo.askhow.top/app</a>，由同步服务提供；根地址是产品首页</td></tr>
           <tr><td>Windows</td><td><span class="badge">预留</span></td><td><code>apps/windows/</code></td></tr>
           <tr><td>iOS</td><td><span class="badge">预留</span></td><td><code>apps/ios/</code></td></tr>
           <tr><td>Android</td><td><span class="badge">预留</span></td><td><code>apps/android/</code></td></tr>
@@ -109,8 +109,8 @@
         <li>如果 macOS 提示无法验证开发者：右键 App →「打开」。当前构建为 ad-hoc 签名。</li>
       </ol>
       <h3>网页版</h3>
-      <pre><button class="copy">复制</button><code>https://quicktodo.askhow.top/</code></pre>
-      <p>也可以带用户名直接打开：<code>https://quicktodo.askhow.top/?user=你的用户名</code>。网页版与 macOS 客户端填同一个服务端地址、同一个用户名即可同步。</p>
+      <pre><button class="copy">复制</button><code>https://quicktodo.askhow.top/app</code></pre>
+      <p>也可以带用户名直接打开：<code>https://quicktodo.askhow.top/app?user=你的用户名</code>（旧链接 <code>/?user=…</code> 会自动跳转）。网页版与 macOS 客户端填同一个服务端地址、同一个用户名即可同步。</p>
       <div class="callout"><b>首次配置：</b>「设置 → 同步」填写服务端地址与用户名。用户名不是密码，不要在公网使用敏感口令。</div>
     </section>
 
@@ -200,7 +200,7 @@
 
     <section id="web">
       <h2>网页版</h2>
-      <p>网页版是单页 HTML（<code>apps/web/index.html</code>），由同步服务端在 <code>/</code> 与 <code>/index.html</code> 提供。仓库运行时服务端优先读取该文件，单独部署脚本时回退到内嵌 PAGE。</p>
+      <p>产品首页在 <code>/</code>（<code>apps/web/index.html</code>）；在线待办网页版在 <code>/app</code>（<code>apps/web/app.html</code>）。仓库运行时服务端读取这些文件，单独部署脚本时回退到内嵌 PAGE。旧链接 <code>/?user=…</code> 会自动跳到 <code>/app/?user=…</code>。</p>
       <ul>
         <li>输入用户名即可新增/编辑/完成/归档/恢复任务，管理标签和进度，按状态筛选排序。</li>
         <li>修改自动同步到使用同一服务端、同一用户名的 macOS 客户端。</li>

@@ -4,6 +4,9 @@
 
 📖 **[完整文档站点](https://6wenhao.github.io/QuickTodo/)** · 源码在 [docs/](docs/index.html)
 
+- 产品首页：https://quicktodo.askhow.top/
+- 网页版：https://quicktodo.askhow.top/app
+
 ## 平台
 
 | 平台 | 状态 | 入口 |
