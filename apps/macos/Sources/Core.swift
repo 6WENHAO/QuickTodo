@@ -336,12 +336,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     private var statusMenu: NSMenu?
     private var statusPopupAnchorX: CGFloat?
     private var showPanelItem: NSMenuItem?
+    private var didFinishLaunching = false
+    private var pendingShareURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         debugSetup()
         if prefs.floatingWindow { panel.orderFront(nil) }
         presentUsernameSetupIfNeeded()
         if prefs.floatingWindow { root.refreshHoverState() }
+        didFinishLaunching = true
+        processPendingShareURLs()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let incoming = urls.filter { $0.scheme?.lowercased() == "quicktodo" }
+        guard !incoming.isEmpty else { return }
+        pendingShareURLs.append(contentsOf: incoming)
+        if didFinishLaunching { processPendingShareURLs() }
+    }
+
+    private func processPendingShareURLs() {
+        guard didFinishLaunching, !pendingShareURLs.isEmpty else { return }
+        let urls = pendingShareURLs
+        pendingShareURLs.removeAll()
+        for url in urls { handleShareImportURL(url) }
+    }
+
+    private func handleShareImportURL(_ url: URL) {
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              comps.host?.lowercased() == "import",
+              let raw = comps.queryItems?.first(where: { $0.name == "link" })?.value,
+              let link = URL(string: raw), link.host != nil else {
+            showShareAlert(title: "无法导入分享", message: "链接格式无法识别"); return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        SyncManager.shared.importShareLink(link) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let item):
+                Store.shared.add(item)
+                if item.done {
+                    if viewAxis != .completed { root.viewSeg.selectedSegment = 3; viewChanged(root.viewSeg) }
+                    else { rebuild() }
+                } else {
+                    if viewAxis == .completed || viewAxis == .archived { root.viewSeg.selectedSegment = 0; viewChanged(root.viewSeg) }
+                    else { rebuild() }
+                }
+                if prefs.floatingWindow { if !panel.isVisible { panel.orderFront(nil) }; root.refreshHoverState() }
+                else if !statusPopupActive { toggleStatusPopup() }
+                showShareAlert(title: "已导入待办", message: "“" + item.title + "”已添加到 QuickTodo。")
+            case .failure(let error):
+                showShareAlert(title: "导入失败", message: error.message)
+            }
+        }
     }
 
     /// 首次启动（尚未填写用户名）时要求输入用户名，之后所有设备用同一个用户名同步。

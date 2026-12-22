@@ -80,6 +80,58 @@ final class SyncManager {
     private struct SharePayload: Codable { let task: ShareSnapshot; let expiresInDays: Int }
     private struct ShareAnswer: Codable { let token: String; let path: String?; let expiresAt: Int? }
 
+    private struct ShareImportAnswer: Codable { let task: ShareSnapshot; let expiresAt: Int? }
+
+    private static func shareAPIURL(from link: URL) -> URL? {
+        let path = link.path
+        guard let r = path.range(of: "/share/", options: .backwards) else { return nil }
+        let token = path[r.upperBound...]
+        guard !token.isEmpty, !token.contains("/") else { return nil }
+        var c = URLComponents(url: link, resolvingAgainstBaseURL: false)
+        c?.path = String(path[..<r.lowerBound]) + "/api/share/" + token
+        c?.query = nil
+        c?.fragment = nil
+        return c?.url
+    }
+
+    private static func parseShareDate(_ value: String, format: String) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = .current
+        f.dateFormat = format
+        return f.date(from: value)
+    }
+
+    /// 从只读分享链接读取快照，重建为一条新的本地待办（不覆盖已有任务）。
+    func importShareLink(_ link: URL, completion: @escaping (Result<TodoItem, ShareError>) -> Void) {
+        guard let api = Self.shareAPIURL(from: link), api.host != nil else { completion(.failure("分享链接无效")); return }
+        var request = URLRequest(url: api)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error { completion(.failure(ShareError(message: "无法连接服务器：\(error.localizedDescription)"))); return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if !(200..<300).contains(code) {
+                    let detail = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
+                    completion(.failure(ShareError(message: detail ?? "分享链接已失效（\(code)）")))
+                    return
+                }
+                guard let data, let answer = try? JSONDecoder().decode(ShareImportAnswer.self, from: data) else {
+                    completion(.failure("分享内容无法识别")); return
+                }
+                let snap = answer.task
+                let imp = Importance.allCases.first { $0.label == snap.importance } ?? .medium
+                let deadline = snap.deadline.flatMap { Self.parseShareDate($0, format: "yyyy-MM-dd") }
+                let completed = snap.done ? snap.completedAt.flatMap { Self.parseShareDate($0, format: "yyyy-MM-dd HH:mm") } : nil
+                let steps = snap.progress.map { ProgressStep(title: $0.title, done: $0.done) }
+                let item = TodoItem(title: snap.title, deadline: deadline, importance: imp, done: snap.done,
+                                    tags: snap.tags, completedAt: completed, progress: steps)
+                completion(.success(item))
+            }
+        }.resume()
+    }
+
     private static func shareDate(_ date: Date, time: Bool) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")

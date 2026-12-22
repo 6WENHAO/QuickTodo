@@ -567,12 +567,13 @@ class ShareStore:
             if token is None: raise RuntimeError("could not allocate share token")
             p = self.dir / (token + ".json")
             tmp = p.with_name(p.name + ".tmp")
-            record = {"token": token, "createdAt": now, "expiresAt": now + days * 86400, "task": snapshot}
+            expires_at = int(now + days * 86400)
+            record = {"token": token, "createdAt": now, "expiresAt": expires_at, "task": snapshot}
             tmp.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, p)
             try: os.chmod(p, 0o600)
             except OSError: pass
-            return token, int(now + days * 86400)
+            return token, expires_at
 
     def get(self, token):
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", token): return None
@@ -605,6 +606,8 @@ def _share_page(title, body):
             'h2{font-size:14px;margin:24px 0 8px;color:var(--muted)}'
             'ul{margin:0;padding:0;list-style:none}li{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}'
             'li.done{color:var(--muted);text-decoration:line-through}'
+            '.import{display:inline-block;margin:24px 0 4px;padding:10px 18px;border-radius:10px;background:var(--tint);color:#fff;text-decoration:none;font-weight:700}'
+            '.note{color:var(--muted);font-size:12px;margin-top:6px}'
             '.donebox{margin-top:18px;padding:12px 14px;border-radius:10px;background:#eef8f4;color:var(--tint);font-weight:600}'
             'footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}'
             '.missing{padding:56px 28px;text-align:center}h1{font-size:22px}'
@@ -637,6 +640,9 @@ def render_share_page(record):
         bits.append('</ul>')
     if t.get("done") and not t.get("completedAt"):
         bits.append('<div class="donebox">已完成</div>')
+    bits.append('<a id="qt-import" class="import" href="#">导入到 QuickTodo</a>')
+    bits.append('<div class="note">需要 macOS 版 QuickTodo；点击后会唤起 App 并导入为一条新待办。</div>')
+    bits.append('<script>(function(){var a=document.getElementById("qt-import");if(a){a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);}})();</script>')
     bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
     return _share_page("QuickTodo · 分享的待办", ''.join(bits))
 
@@ -680,6 +686,11 @@ class Handler(BaseHTTPRequestHandler):
             if not user: return self.send_json(400, {"error": "missing user"})
             tasks, rev = state.get(user)
             return self.send_json(200, {"tasks": tasks, "revision": rev})
+        if url.path.startswith("/api/share/"):
+            token = urllib.parse.unquote(url.path[len("/api/share/"):])
+            record = shares.get(token) if shares is not None else None
+            if record is None: return self.send_json(404, {"error": "share not found or expired"})
+            return self.send_json(200, {"ok": True, "task": record.get("task", {}), "expiresAt": int(record.get("expiresAt", 0))})
         if url.path.startswith("/share/"):
             token = urllib.parse.unquote(url.path[len("/share/"):])
             record = shares.get(token) if shares is not None else None

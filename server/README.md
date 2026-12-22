@@ -23,7 +23,8 @@
 - `GET /api/tasks?user=用户名` → `{"tasks":[...],"revision":N}`
 - `POST /api/sync`，请求/响应均为 JSON：`{"user":"用户名","tasks":[...]}` → `{"tasks":[...],"revision":N}`
 - `POST /api/share`：`{"task":{...},"expiresInDays":7}` → `{"ok":true,"token":"...","path":"/share/<token>","expiresAt":...}`
-- `GET /share/<token>`：只读分享页；无效或过期返回 404
+- `GET /share/<token>`：只读分享页（含「导入到 QuickTodo」按钮）；无效或过期返回 404
+- `GET /api/share/<token>`：读取分享快照 JSON：`{"ok":true,"task":{...},"expiresAt":...}`，供客户端导入
 
 服务端按用户名分区，同名用户共享同一份待办，不需要令牌。**用户名不是密码，不要在公网使用敏感口令。**
 
@@ -33,6 +34,8 @@
 ## 分享链接
 
 Mac 客户端每条待办行的分享按钮会调用 `POST /api/share`，生成随机 token 的只读链接并复制到剪贴板；默认 7 天有效，`expiresInDays` 可为 1–365 天。链接只包含任务快照（标题、优先级、截止/完成时间、标签、进度），不包含同步用户名；分享页无编辑入口。过期或无效 token 返回 404，过期文件会被清理。
+
+分享页上的「导入到 QuickTodo」按钮调用 `quicktodo://import?link=<分享页 URL>`，由 macOS 版客户端读取 `GET /api/share/<token>` 并新建一条本地待办（可重复导入）。
 
 ## HTTPS / 部署
 

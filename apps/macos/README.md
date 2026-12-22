@@ -17,6 +17,7 @@
 - 点待办标题展开/收起当前任务的「进度列表」：勾选进度项即更新进度，输入框回车可新增进度项，× 删除。每个任务行都会显示「已完成/总数 · 百分比」的进度预览。
 - 行尾的归档按钮不再真正删除任务：任务进入「归档」视图，可随时点「恢复」；「归档已完成」也会保留已完成任务。
 - 每条待办行的分享按钮会向同步服务端生成 7 天有效的只读链接并复制到剪贴板：只包含任务快照（标题、优先级、截止/完成时间、标签、进度），不含同步用户名，打开后不能修改；需先配置同步服务端。
+- 分享网页上有「导入到 QuickTodo」按钮：点击会用 `quicktodo://import?link=…` 唤起 macOS 客户端，拉取快照并新建一条本地待办（保留标题、重要性、截止日期、标签、进度和完成状态）；同一链接可重复导入。
 - 只有点击铅笔按钮才进入任务编辑；回车保存、Esc 取消。取消勾选「截止」可清除日期。编辑时鼠标移开仍保持展开，退出编辑恢复原草稿。
 - 点图钉切换置顶。点齿轮或菜单栏「设置…」会在当前主窗口内切换到设置页（不弹新窗口）；右上角「返回」回到待办。外观、列表、同步、浮窗等设置修改立即生效并保存在本机。「部署指南」也在同一个窗口里显示。
 - 如果桌面背景复杂，建议不透明度 90–100%，字号 16–18 pt，并打开加粗。归档已完成只是移到「归档」视图，不会丢失任务。
@@ -31,14 +32,8 @@
 
 ## 构建与自检
 
-在仓库根目录运行；自检使用内存示例和临时偏好域，不读写实际待办。
+在仓库根目录运行 `./apps/macos/build.sh`。脚本会运行自检（使用内存示例和临时偏好域，不读写实际待办），再编译 `QuickTodo.app`、复制 `Info.plist` / `AppIcon.icns` 并 ad-hoc 签名。
 
-    cd apps/macos
-    mkdir -p .build/ModuleCache
-    sources="Sources/Core.swift Sources/Preferences.swift Sources/RootView.swift Sources/Rows.swift Sources/Settings.swift Sources/SyncManager.swift Sources/ServerGuide.swift"
-    swiftc -module-cache-path .build/ModuleCache $sources Tests/main.swift -o .build/check-design && .build/check-design
-    swiftc -O -module-cache-path .build/ModuleCache $sources Sources/main.swift -o .build/QuickTodo
-    mv .build/QuickTodo QuickTodo.app/Contents/MacOS/QuickTodo
-    codesign --force --sign - QuickTodo.app && codesign --verify --strict QuickTodo.app
+`Info.plist` 中注册了 `quicktodo://` URL scheme，用于从分享页点击「导入到 QuickTodo」后唤起应用。克隆仓库后必须用脚本重新生成 App bundle；`.app` 和二进制的 `.build/` 都不纳入 Git。
 
-图标资源由 `Assets/make_icon.py` 生成，`server` 与 `Tests` 的路径均相对本目录。
+图标资源由 `Assets/make_icon.py` 生成；`Assets/AppIcon.icns` 是 App 使用的 icns。
