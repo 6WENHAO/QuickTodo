@@ -832,6 +832,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         rebuild()
     }
 
+    @objc private func shareTodo(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue,
+              let uuid = UUID(uuidString: raw.replacingOccurrences(of: "share-", with: "")),
+              let item = Store.shared.items.first(where: { $0.id == uuid }) else { return }
+        sender.isEnabled = false
+        SyncManager.shared.createShareLink(for: item) { [weak self, weak sender] result in
+            sender?.isEnabled = true
+            guard let self else { return }
+            switch result {
+            case .success(let link):
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link, forType: .string)
+                self.showShareAlert(title: "只读分享链接已复制", message: "7 天内有效：\n" + link, link: URL(string: link))
+            case .failure(let error):
+                self.showShareAlert(title: "无法生成分享链接", message: error.message)
+            }
+        }
+    }
+
+    private func showShareAlert(title: String, message: String, link: URL? = nil) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        if link != nil { alert.addButton(withTitle: "打开链接") }
+        alert.addButton(withTitle: "好")
+        if let panel, panel.isVisible {
+            alert.beginSheetModal(for: panel) { response in
+                if let link, response == .alertFirstButtonReturn { NSWorkspace.shared.open(link) }
+            }
+        } else {
+            let response = alert.runModal()
+            if let link, response == .alertFirstButtonReturn { NSWorkspace.shared.open(link) }
+        }
+    }
+
     @objc private func deleteTodo(_ sender: NSButton) {
         guard let idStr = sender.identifier?.rawValue,
               let uuid = UUID(uuidString: idStr.replacingOccurrences(of: "del-", with: "")) else { return }
@@ -1017,6 +1052,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
                              expandedIds: expandedIds,
                              toggleAction: #selector(toggleDone(_:)),
                              deleteAction: #selector(deleteTodo(_:)),
+                             shareAction: #selector(shareTodo(_:)),
                               onEdit: { [weak self] idStr in self?.beginEditing(idStr) },
                              onToggleExpand: { [weak self] idStr in self?.toggleExpanded(idStr) },
                              toggleStepAction: #selector(toggleStep(_:)),

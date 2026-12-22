@@ -6,6 +6,12 @@ extension Notification.Name {
     static let quickTodoRemoteMerged = Notification.Name("QuickTodo.remoteMerged")
 }
 
+struct ShareError: Error, ExpressibleByStringLiteral {
+    let message: String
+    init(stringLiteral value: String) { self.message = value }
+    init(message: String) { self.message = message }
+}
+
 final class SyncManager {
     static let shared = SyncManager()
     private(set) var status = "未配置同步服务端"
@@ -65,6 +71,61 @@ final class SyncManager {
 
     private struct Payload: Codable { let user: String; let tasks: [TodoItem] }
     private struct Answer: Codable { let tasks: [TodoItem]; let revision: Int? }
+    private struct ShareStep: Codable { let title: String; let done: Bool }
+    private struct ShareSnapshot: Codable {
+        let title: String; let done: Bool; let importance: String
+        let deadline: String?; let deadlineOverdue: Bool; let completedAt: String?
+        let tags: [String]; let progress: [ShareStep]
+    }
+    private struct SharePayload: Codable { let task: ShareSnapshot; let expiresInDays: Int }
+    private struct ShareAnswer: Codable { let token: String; let path: String?; let expiresAt: Int? }
+
+    private static func shareDate(_ date: Date, time: Bool) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = .current
+        f.dateFormat = time ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    private static func shareSnapshot(_ item: TodoItem) -> ShareSnapshot {
+        ShareSnapshot(title: item.title, done: item.done, importance: item.importance.label,
+                      deadline: item.deadline.map { shareDate($0, time: false) },
+                      deadlineOverdue: !item.done && qtIsOverdue(item.deadline),
+                      completedAt: item.done ? item.completedAt.map { shareDate($0, time: true) } : nil,
+                      tags: item.tags,
+                      progress: item.progress.map { ShareStep(title: $0.title, done: $0.done) })
+    }
+
+    /// 生成只读分享链接：只发送任务快照，不包含同步用户名；链接 7 天后失效。
+    func createShareLink(for item: TodoItem, completion: @escaping (Result<String, ShareError>) -> Void) {
+        var base = syncURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        while base.hasSuffix("/") { base.removeLast() }
+        if base.hasSuffix("/api/sync") { base = String(base.dropLast("/api/sync".count)) }
+        guard !base.isEmpty else { completion(.failure("请先在设置里填写同步服务端地址")); return }
+        guard let url = URL(string: base + "/api/share") else { completion(.failure("服务端地址无效")); return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do { request.httpBody = try JSONEncoder().encode(SharePayload(task: Self.shareSnapshot(item), expiresInDays: 7)) }
+        catch { completion(.failure("无法生成分享内容")); return }
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error { completion(.failure(ShareError(message: "无法连接服务器：\(error.localizedDescription)"))); return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if !(200..<300).contains(code) {
+                    let detail = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
+                    completion(.failure(ShareError(message: detail ?? "服务端返回 \(code)")))
+                    return
+                }
+                guard let data, let answer = try? JSONDecoder().decode(ShareAnswer.self, from: data) else {
+                    completion(.failure("服务器返回内容无法识别")); return
+                }
+                completion(.success(base + (answer.path ?? "/share/" + answer.token)))
+            }
+        }.resume()
+    }
 
     func syncNow() {
         debounce?.invalidate()

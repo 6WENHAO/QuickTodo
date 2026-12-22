@@ -30,6 +30,8 @@ precondition(panel.alphaValue == 1 && root.titleField.isHidden)
 precondition(abs(root.layer!.backgroundColor!.alpha - 0.85) < 0.01)
 snapshot(content, "reading")
 root.setHovered(true)
+let shareButtons = walkViews(content).compactMap { $0 as? NSButton }.filter { $0.identifier?.rawValue.hasPrefix("share-") == true }
+precondition(!shareButtons.isEmpty && shareButtons.allSatisfy { $0.toolTip == "分享链接" && !$0.isHidden })
 snapshot(content, "expanded")
 let options = SettingsView(prefs: Prefs(), onChange: { delegate.applyPreferences($0) })
 let host = NSPanel(contentRect: NSRect(x: 0,y: 0,width: 420,height: 540), styleMask: [.titled], backing: .buffered, defer: false)

@@ -4,7 +4,7 @@
 客户端「设置 → 同步」填同一个服务端地址与相同的用户名即可同步。
 数据按用户名分别保存在 data/ 目录（每个用户名一个 JSON 文件），可用 --data 指定目录。
 """
-import argparse, hashlib, json, os, threading, time, urllib.parse
+import argparse, hashlib, html, json, os, re, secrets, threading, time, urllib.parse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 try:
     from http.server import ThreadingHTTPServer
@@ -536,7 +536,118 @@ class State:
             if changed or is_new: self.save_user(user)
             return list(slot["tasks"]), int(slot.get("revision", 0))
 
+class ShareStore:
+    def __init__(self, path):
+        self.dir = Path(path)
+        self.lock = threading.Lock()
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            with self.lock: self._cleanup_locked(time.time())
+        except OSError as e:
+            print("无法创建分享目录：", e)
+
+    def _cleanup_locked(self, now):
+        for p in self.dir.glob("*.json"):
+            try:
+                obj = json.loads(p.read_text(encoding="utf-8"))
+                if float(obj.get("expiresAt", 0)) <= now: p.unlink()
+            except Exception:
+                pass
+
+    def create(self, snapshot, days=7):
+        days = max(1, min(int(days), 365))
+        now = time.time()
+        with self.lock:
+            self._cleanup_locked(now)
+            token = None
+            for _ in range(5):
+                candidate = secrets.token_urlsafe(18)
+                if not (self.dir / (candidate + ".json")).exists():
+                    token = candidate; break
+            if token is None: raise RuntimeError("could not allocate share token")
+            p = self.dir / (token + ".json")
+            tmp = p.with_name(p.name + ".tmp")
+            record = {"token": token, "createdAt": now, "expiresAt": now + days * 86400, "task": snapshot}
+            tmp.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, p)
+            try: os.chmod(p, 0o600)
+            except OSError: pass
+            return token, int(now + days * 86400)
+
+    def get(self, token):
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", token): return None
+        p = self.dir / (token + ".json")
+        with self.lock:
+            try: obj = json.loads(p.read_text(encoding="utf-8"))
+            except Exception: return None
+            if float(obj.get("expiresAt", 0)) <= time.time():
+                try: p.unlink()
+                except OSError: pass
+                return None
+            return obj
+
+
+def _share_page(title, body):
+    return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="robots" content="noindex,nofollow">'
+            '<title>' + html.escape(title) + '</title>'
+            '<style>'
+            ':root{color-scheme:light;--bg:#f2f7f6;--card:#fff;--ink:#112529;--muted:#5d7074;--line:#dce8e4;--tint:#007469}'
+            '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}'
+            'main{max-width:620px;margin:44px auto;padding:0 18px}'
+            '.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 30px;box-shadow:0 12px 30px rgba(16,51,59,.07)}'
+            '.eyebrow{color:var(--tint);font-size:12px;font-weight:700;letter-spacing:.06em}'
+            'h1{font-size:26px;line-height:1.35;margin:12px 0 16px;overflow-wrap:anywhere}'
+            '.pill{display:inline-block;padding:3px 10px;margin:0 6px 7px 0;border:1px solid var(--line);border-radius:999px;font-size:13px;background:#f8fbfa}'
+            '.pill.important{color:var(--tint);border-color:#c3e1d8;background:#eef8f4}'
+            '.pill.done{color:#3e665c;background:#e8f5ef}'
+            'h2{font-size:14px;margin:24px 0 8px;color:var(--muted)}'
+            'ul{margin:0;padding:0;list-style:none}li{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}'
+            'li.done{color:var(--muted);text-decoration:line-through}'
+            '.donebox{margin-top:18px;padding:12px 14px;border-radius:10px;background:#eef8f4;color:var(--tint);font-weight:600}'
+            'footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}'
+            '.missing{padding:56px 28px;text-align:center}h1{font-size:22px}'
+            '@media(max-width:480px){main{margin:18px auto} .card{padding:22px 20px}h1{font-size:22px}}'
+            '</style></head><body><main><div class="card">' + body + '</div></main></body></html>')
+
+
+def render_share_page(record):
+    t = record.get("task", {}) if isinstance(record, dict) else {}
+    e = lambda v: html.escape(str(v), quote=True)
+    bits = ['<div class="eyebrow">QUICKTODO · 只读分享</div>']
+    bits.append('<h1>' + e(t.get("title", "")) + '</h1>')
+    pills = []
+    if t.get("importance"): pills.append('<span class="pill important">' + e(t.get("importance")) + '优先级</span>')
+    if t.get("done"): pills.append('<span class="pill done">已完成</span>')
+    if t.get("deadline"): pills.append('<span class="pill">' + ('已逾期 ' if t.get("deadlineOverdue") else '截止 ') + e(t.get("deadline")) + '</span>')
+    if t.get("completedAt"): pills.append('<span class="pill">完成于 ' + e(t.get("completedAt")) + '</span>')
+    for tag in (t.get("tags") or []):
+        pills.append('<span class="pill">#' + e(tag) + '</span>')
+    if pills: bits.append('<div>' + ''.join(pills) + '</div>')
+    steps = t.get("progress") or []
+    if isinstance(steps, list) and steps:
+        done = sum(1 for s in steps if isinstance(s, dict) and s.get("done"))
+        pct = round(done * 100 / len(steps)) if steps else 0
+        bits.append('<h2>进度 ' + str(done) + '/' + str(len(steps)) + ' · ' + str(pct) + '%</h2><ul>')
+        for step in steps:
+            if not isinstance(step, dict): continue
+            cl = ' class="done"' if step.get("done") else ''
+            bits.append('<li' + cl + '>' + ('✓ ' if step.get('done') else '○ ') + e(step.get('title', '')) + '</li>')
+        bits.append('</ul>')
+    if t.get("done") and not t.get("completedAt"):
+        bits.append('<div class="donebox">已完成</div>')
+    bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
+    return _share_page("QuickTodo · 分享的待办", ''.join(bits))
+
+
+def render_missing_share_page():
+    body = '<div class="missing"><h1>链接失效或不存在</h1><p>这个分享链接可能已过期，或已被删除。</p></div>'
+    return _share_page("QuickTodo · 链接已失效", body)
+
+
 state = None
+shares = None
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -569,14 +680,59 @@ class Handler(BaseHTTPRequestHandler):
             if not user: return self.send_json(400, {"error": "missing user"})
             tasks, rev = state.get(user)
             return self.send_json(200, {"tasks": tasks, "revision": rev})
+        if url.path.startswith("/share/"):
+            token = urllib.parse.unquote(url.path[len("/share/"):])
+            record = shares.get(token) if shares is not None else None
+            if record is None:
+                data = render_missing_share_page().encode("utf-8")
+                self.send_response(404)
+            else:
+                data = render_share_page(record).encode("utf-8")
+                self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         self.send_json(404, {"error": "not found"})
+    def _read_json_body(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        if n < 0 or n > 20_000_000: raise ValueError("请求过大")
+        return json.loads(self.rfile.read(n).decode("utf-8"))
+
+    def create_share(self):
+        try:
+            body = self._read_json_body()
+            task = body.get("task") if isinstance(body, dict) else None
+            if not isinstance(task, dict): return self.send_json(400, {"error": "task must be an object"})
+            title = task.get("title")
+            if not isinstance(title, str) or not title.strip(): return self.send_json(400, {"error": "title is required"})
+            days = body.get("expiresInDays", 7) if isinstance(body, dict) else 7
+            if isinstance(days, bool) or not isinstance(days, int): days = 7
+            days = max(1, min(days, 365))
+            clean = {"title": title, "done": bool(task.get("done")),
+                     "importance": str(task.get("importance") or ""),
+                     "deadline": str(task["deadline"]) if isinstance(task.get("deadline"), str) else None,
+                     "deadlineOverdue": bool(task.get("deadlineOverdue")),
+                     "completedAt": str(task["completedAt"]) if isinstance(task.get("completedAt"), str) else None,
+                     "tags": [str(t) for t in (task.get("tags") or [])][:50],
+                     "progress": [{"title": str(p.get("title", "")), "done": bool(p.get("done"))}
+                                  for p in (task.get("progress") or []) if isinstance(p, dict)][:500]}
+            token, expires_at = shares.create(clean, days)
+            self.send_json(200, {"ok": True, "token": token, "path": "/share/" + token,
+                                 "expiresAt": expires_at, "expiresInDays": days})
+        except Exception as e:
+            self.send_json(400, {"error": "bad request: %s" % e})
+
     def do_POST(self):
-        if self.path.split("?")[0] != "/api/sync":
+        route = urllib.parse.urlparse(self.path).path
+        if route == "/api/share": return self.create_share()
+        if route != "/api/sync":
             return self.send_json(404, {"error": "not found"})
         try:
-            n = int(self.headers.get("Content-Length", "0"))
-            if n < 0 or n > 20_000_000: return self.send_json(413, {"error": "too large"})
-            body = json.loads(self.rfile.read(n).decode("utf-8"))
+            body = self._read_json_body()
             user = str(body.get("user", "")).strip() if isinstance(body, dict) else ""
             incoming = body.get("tasks") if isinstance(body, dict) else None
             if not user: return self.send_json(400, {"error": "missing user"})
@@ -587,13 +743,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "bad request: %s" % e})
 
 def main():
-    global state
+    global state, shares
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--data", default=str(Path(__file__).with_name("data")), help="per-user JSON directory")
     args = ap.parse_args()
     state = State(args.data)
+    shares = ShareStore(Path(args.data) / "shares")
     print("QuickTodo sync server http://%s:%d (按用户名分区，无需令牌)" % (args.host, args.port), flush=True)
     print("data dir:", args.data, "(每个用户名一个 JSON 文件)", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

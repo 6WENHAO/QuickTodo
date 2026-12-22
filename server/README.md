@@ -8,7 +8,7 @@
     python3 sync_server.py --port 8787
 
 - 默认监听 `0.0.0.0:8787`，可用 `--host`、`--port` 调整。
-- 数据目录默认是 `server/data/`，可用 `--data` 指定。每个用户名一个 JSON 文件：`data/<URL 编码用户名>.json`，内容为 `{"user":"用户名","revision":N,"tasks":[...]}`。
+- 数据目录默认是 `server/data/`，可用 `--data` 指定。每个用户名一个 JSON 文件：`data/<URL 编码用户名>.json`，内容为 `{"user":"用户名","revision":N,"tasks":[...]}`。分享快照在 `data/shares/<token>.json`。
 - 从旧版合并的 `sync-server.json` 首次启动时，会自动拆成按用户文件并把旧文件改名为 `sync-server.json.migrated` 备份。
 - 网页版读取仓库的 [apps/web/index.html](../apps/web/index.html)；单独复制 `sync_server.py` 到服务器部署时，会回退到脚本内嵌的 PAGE，不需要额外文件。
 - 线上目前部署在 `/opt/quicktodo-sync/sync_server.py`，服务名 `quicktodo-sync`，数据在 `/opt/quicktodo-sync/data/`。
@@ -22,11 +22,17 @@
 - `GET /health` → `{"ok":true,"users":N,"tasks":N}`
 - `GET /api/tasks?user=用户名` → `{"tasks":[...],"revision":N}`
 - `POST /api/sync`，请求/响应均为 JSON：`{"user":"用户名","tasks":[...]}` → `{"tasks":[...],"revision":N}`
+- `POST /api/share`：`{"task":{...},"expiresInDays":7}` → `{"ok":true,"token":"...","path":"/share/<token>","expiresAt":...}`
+- `GET /share/<token>`：只读分享页；无效或过期返回 404
 
 服务端按用户名分区，同名用户共享同一份待办，不需要令牌。**用户名不是密码，不要在公网使用敏感口令。**
 
 - 每个任务保存 `updatedAt`，同一任务修改时间较新的版本优先；有变化时 `revision` 加 1。
 - 客户端自动同步默认 60 秒，任何界面操作也会触发同步。
+
+## 分享链接
+
+Mac 客户端每条待办行的分享按钮会调用 `POST /api/share`，生成随机 token 的只读链接并复制到剪贴板；默认 7 天有效，`expiresInDays` 可为 1–365 天。链接只包含任务快照（标题、优先级、截止/完成时间、标签、进度），不包含同步用户名；分享页无编辑入口。过期或无效 token 返回 404，过期文件会被清理。
 
 ## HTTPS / 部署
 

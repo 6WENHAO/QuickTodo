@@ -7,6 +7,7 @@ final class RowView: NSView {
     private let check = NSButton()
     private let edit = NSButton()
     private let delete = NSButton()
+    private let share = NSButton()
     private let priority = NSTextField(labelWithString: "")
     private let date = NSTextField(labelWithString: "")
     private let tagsLabel = NSTextField(labelWithString: "")
@@ -15,7 +16,7 @@ final class RowView: NSView {
     private var detailed = false
 
     init(item: TodoItem, highlighted: Bool, prefs: Prefs, target: AnyObject,
-         toggleAction: Selector, deleteAction: Selector, onEdit: @escaping (String) -> Void,
+         toggleAction: Selector, deleteAction: Selector, shareAction: Selector, onEdit: @escaping (String) -> Void,
          expanded: Bool = false, onToggleExpand: @escaping (String) -> Void = { _ in }) {
         self.prefs = prefs
         self.highlighted = highlighted
@@ -62,6 +63,7 @@ final class RowView: NSView {
         check.state = item.done ? .on : .off
         button(edit, "pencil", "编辑", 13, self, #selector(editTitle), "edit-" + id)
         button(delete, item.archived ? "arrow.uturn.backward.circle" : "archivebox", item.archived ? "恢复" : "归档", 12, target, deleteAction, "del-" + id)
+        button(share, "square.and.arrow.up", "分享链接", 13, target, shareAction, "share-" + id)
 
         if prefs.showPriority {
             priority.stringValue = item.importance.label
@@ -136,7 +138,7 @@ final class RowView: NSView {
     // 测量和摆放使用相同的可用宽度；静止时收回按钮和标签占用的空间。
     private func titleFrame(width: CGFloat) -> NSRect {
         let left: CGFloat = detailed ? 33 : 6
-        let right: CGFloat = detailed ? 56 + (priority.superview == nil ? 0 : 25) + (date.superview == nil ? 0 : (date.stringValue.hasPrefix("完成") ? 60 : 42)) : 6
+        let right: CGFloat = detailed ? 81 + (priority.superview == nil ? 0 : 25) + (date.superview == nil ? 0 : (date.stringValue.hasPrefix("完成") ? 60 : 42)) : 6
         let w = max(20, width - left - right)
         let box = NSRect(x: 0, y: 0, width: w, height: .greatestFiniteMagnitude)
         let h = titleLabel.cell?.cellSize(forBounds: box).height
@@ -179,7 +181,8 @@ final class RowView: NSView {
         check.frame = centered(4, 28, 26)
         delete.frame = centered(w - 29, 24, 26)
         edit.frame = centered(w - 54, 24, 26)
-        priority.frame = centered(w - 78, 20, 17)
+        share.frame = centered(w - 79, 24, 26)
+        priority.frame = centered(w - 103, 20, 17)
         date.frame = centered(title.maxX, date.superview == nil ? 0 : (date.stringValue.hasPrefix("完成") ? 60 : 42), 16)
     }
 }
@@ -295,7 +298,7 @@ final class SectionDoc: NSView {
 
     func setSections(_ specs: [(String, [TodoItem])], target: AnyObject, editingId: UUID?,
                      expandedIds: Set<UUID>,
-                     toggleAction: Selector, deleteAction: Selector,
+                     toggleAction: Selector, deleteAction: Selector, shareAction: Selector,
                      onEdit: @escaping (String) -> Void,
                      onToggleExpand: @escaping (String) -> Void,
                      toggleStepAction: Selector, addStepAction: Selector, deleteStepAction: Selector,
@@ -329,7 +332,7 @@ final class SectionDoc: NSView {
             addSubview(header)
             let rows = items.map { item in
                 let row = RowView(item: item, highlighted: item.id == editingId, prefs: prefs, target: target,
-                                  toggleAction: toggleAction, deleteAction: deleteAction, onEdit: onEdit,
+                                  toggleAction: toggleAction, deleteAction: deleteAction, shareAction: shareAction, onEdit: onEdit,
                                   expanded: expandedIds.contains(item.id), onToggleExpand: onToggleExpand)
                 addSubview(row)
                 return row
