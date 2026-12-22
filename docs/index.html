@@ -15,7 +15,7 @@
     <span class="brand-text">QuickTodo <small>文档</small></span>
   </a>
   <div class="top-actions">
-    <span class="version-pill">v1.2.0</span>
+    <span class="version-pill">v1.3.0</span>
     <a class="top-link" href="https://github.com/6WENHAO/QuickTodo">GitHub</a>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色模式">◐</button>
   </div>
@@ -65,7 +65,7 @@
       <h1>把下一步，放在最顺手的地方。</h1>
       <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 原生浮窗、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、一键导入和自动更新。</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.2.0.zip">下载 macOS 1.2.0</a>
+        <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.3.0.zip">下载 macOS 1.3.0</a>
         <a class="btn" href="https://quicktodo.askhow.top/">打开网页版</a>
         <a class="btn ghost" href="https://github.com/6WENHAO/QuickTodo">GitHub 源码</a>
       </div>
@@ -74,7 +74,7 @@
         <figcaption>macOS 版内置浮窗，鼠标移入展开完整界面。</figcaption>
       </figure>
       <div class="fact-row">
-        <div><strong>1.2.0</strong><span>macOS 当前版本</span></div>
+        <div><strong>1.3.0</strong><span>macOS 当前版本</span></div>
         <div><strong>420 × 540</strong><span>统一窗口尺寸</span></div>
         <div><strong>7 天</strong><span>分享链接默认有效期</span></div>
         <div><strong>Python 3</strong><span>服务端仅用标准库</span></div>
@@ -103,7 +103,7 @@
       <h2>快速开始</h2>
       <h3>macOS</h3>
       <ol class="steps">
-        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.2.0.zip">QuickTodo-1.2.0.zip</a> 并解压，得到 <code>QuickTodo.app</code>。</li>
+        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.3.0.zip">QuickTodo-1.3.0.zip</a> 并解压，得到 <code>QuickTodo.app</code>。</li>
         <li>首次打开会要求输入用户名；同步地址默认是 <code>https://quicktodo.askhow.top</code>。</li>
         <li>应用常驻菜单栏，不占 Dock。鼠标移入浮窗即可展开输入框和待办列表。</li>
         <li>如果 macOS 提示无法验证开发者：右键 App →「打开」。当前构建为 ad-hoc 签名。</li>
@@ -121,7 +121,7 @@
         <article class="feature"><h3>截止与重要</h3><p>选择高 / 中 / 低重要程度与截止日期；「设置 → 待办」可显示或隐藏截止日期、重要程度。</p></article>
         <article class="feature"><h3>标签</h3><p>标签视图按标签分栏；没有标签的归入「未分类」。</p></article>
         <article class="feature"><h3>时间</h3><p>按创建时间倒序查看全部待办。</p></article>
-        <article class="feature"><h3>新建与编辑</h3><p>点击铅笔进入编辑，回车保存，Esc 取消；取消勾选「截止」可清除日期。</p></article>
+        <article class="feature"><h3>新建与编辑</h3><p>点「⋯」更多操作菜单里的「编辑」进入编辑，回车保存，Esc 取消；取消勾选「截止」可清除日期。</p></article>
       </div>
     </section>
 
@@ -148,7 +148,7 @@
       </ul>
       <h3>归档</h3>
       <ul>
-        <li>行尾的归档按钮不会真正删除任务：任务进入「归档」视图，可点「恢复」找回。</li>
+        <li>「更多操作」菜单里的「归档」不会真正删除任务：任务进入「归档」视图，可点「恢复」找回。</li>
         <li>「归档已完成」会批量归档未归档的已完成任务，但任务仍保留在完成视图。</li>
         <li>归档视图只显示未完成的归档项（已完成项统一在「完成」视图）。</li>
       </ul>
@@ -178,7 +178,7 @@
     <section id="sharing">
       <h2>分享与导入</h2>
       <h3>生成只读分享链接</h3>
-      <p>每条待办行在日期和铅笔按钮之间有一个分享图标（方框上箭头）。点击后：</p>
+      <p>每条待办行右侧只有一个「更多操作」按钮（⋯），菜单里有「编辑」「分享链接」「归档 / 恢复」。点「分享链接」后：</p>
       <ol class="steps">
         <li>服务端生成随机 token 的只读链接并自动复制到剪贴板；弹窗显示链接，可点「打开链接」。</li>
         <li>链接格式：<code>https://你的同步地址/share/&lt;token&gt;</code>，默认 <strong>7 天有效</strong>。</li>
@@ -284,7 +284,7 @@ WantedBy=multi-user.target</code></pre>
 
     <section id="updates">
       <h2>版本与更新</h2>
-      <p>macOS 版本号来自 <code>Info.plist</code> 的 <code>CFBundleShortVersionString</code>（Build 号在 <code>CFBundleVersion</code>），设置页页脚会显示当前版本。当前是 <strong>v1.2.0</strong>。</p>
+      <p>macOS 版本号来自 <code>Info.plist</code> 的 <code>CFBundleShortVersionString</code>（Build 号在 <code>CFBundleVersion</code>），设置页页脚会显示当前版本。当前是 <strong>v1.3.0</strong>。</p>
       <ul>
         <li>App 启动 4 秒后检查一次 <code>/api/update</code>，之后每 6 小时检查一次。</li>
         <li>状态栏右键菜单有「检查更新…」可立即检查。</li>
@@ -293,8 +293,8 @@ WantedBy=multi-user.target</code></pre>
       </ul>
       <pre><button class="copy">复制</button><code>GET https://your-server/api/update
 {
-  "version": "1.2.0",
-  "url": "/download/QuickTodo-1.2.0.zip",
+  "version": "1.3.0",
+  "url": "/download/QuickTodo-1.3.0.zip",
   "sha256": "…",
   "notes": "更新说明"
 }</code></pre>
@@ -366,6 +366,7 @@ python3 sync_server.py --port 8787</code></pre>
     <section id="changelog">
       <h2>更新日志</h2>
       <div class="timeline">
+        <article><span>2026-12-22</span><h3>v1.3.0</h3><p>待办行右侧改为「更多操作」菜单：编辑、分享链接、归档 / 恢复收进 ⋯ 菜单，移除三个独立图标，标题空间更宽。</p></article>
         <article><span>2026-12-22</span><h3>v1.2.0</h3><p>更新流程测试版本：仅提升版本号，用于验证更新通知与一键更新。</p></article>
         <article><span>2026-12-22</span><h3>v1.1.0</h3><p>新增只读分享链接与一键导入；新增版本号显示、更新检查与一键更新；完成视图按日期折叠，同时只展开一天；已完成只在完成视图出现；补回编辑菜单（⌘C/⌘V）和 quicktodo:// URL scheme。</p></article>
         <article><span>2026-12-21</span><h3>v1.0.0</h3><p>首个发布版本：macOS 浮窗待办、标签、进度、归档、同步与网页版。</p></article>

@@ -5,22 +5,18 @@ final class RowView: NSView {
     private let highlighted: Bool
     private let titleLabel = TitleLabel()
     private let check = NSButton()
-    private let edit = NSButton()
-    private let delete = NSButton()
-    private let share = NSButton()
+    private let more = NSButton()
     private let priority = NSTextField(labelWithString: "")
     private let date = NSTextField(labelWithString: "")
     private let tagsLabel = NSTextField(labelWithString: "")
     private let progressLabel = NSTextField(labelWithString: "")
-    private var onEditTitle: ((String) -> Void)?
     private var detailed = false
 
     init(item: TodoItem, highlighted: Bool, prefs: Prefs, target: AnyObject,
-         toggleAction: Selector, deleteAction: Selector, shareAction: Selector, onEdit: @escaping (String) -> Void,
+         toggleAction: Selector, menuAction: Selector,
          expanded: Bool = false, onToggleExpand: @escaping (String) -> Void = { _ in }) {
         self.prefs = prefs
         self.highlighted = highlighted
-        self.onEditTitle = onEdit
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = prefs.compact ? 8 : 11
@@ -61,9 +57,7 @@ final class RowView: NSView {
                item.done ? "取消完成" : "标为完成", 17, target, toggleAction, id)
         check.contentTintColor = item.done ? prefs.tint : prefs.muted
         check.state = item.done ? .on : .off
-        button(edit, "pencil", "编辑", 13, self, #selector(editTitle), "edit-" + id)
-        button(delete, item.archived ? "arrow.uturn.backward.circle" : "archivebox", item.archived ? "恢复" : "归档", 12, target, deleteAction, "del-" + id)
-        button(share, "square.and.arrow.up", "分享链接", 13, target, shareAction, "share-" + id)
+        button(more, "ellipsis", "更多操作", 17, target, menuAction, "more-" + id)
 
         if prefs.showPriority {
             priority.stringValue = item.importance.label
@@ -118,8 +112,6 @@ final class RowView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:)") }
 
-    @objc private func editTitle() { onEditTitle?(titleLabel.editId) }
-
     func showDetails(_ show: Bool) {
         detailed = show
         for view in subviews where view !== titleLabel && view !== progressLabel { view.isHidden = !show }
@@ -138,7 +130,7 @@ final class RowView: NSView {
     // 测量和摆放使用相同的可用宽度；静止时收回按钮和标签占用的空间。
     private func titleFrame(width: CGFloat) -> NSRect {
         let left: CGFloat = detailed ? 33 : 6
-        let right: CGFloat = detailed ? 81 + (priority.superview == nil ? 0 : 25) + (date.superview == nil ? 0 : (date.stringValue.hasPrefix("完成") ? 60 : 42)) : 6
+        let right: CGFloat = detailed ? 31 + (priority.superview == nil ? 0 : 25) + (date.superview == nil ? 0 : (date.stringValue.hasPrefix("完成") ? 60 : 42)) : 6
         let w = max(20, width - left - right)
         let box = NSRect(x: 0, y: 0, width: w, height: .greatestFiniteMagnitude)
         let h = titleLabel.cell?.cellSize(forBounds: box).height
@@ -179,10 +171,8 @@ final class RowView: NSView {
         }
         guard detailed else { return }
         check.frame = centered(4, 28, 26)
-        delete.frame = centered(w - 29, 24, 26)
-        edit.frame = centered(w - 54, 24, 26)
-        share.frame = centered(w - 79, 24, 26)
-        priority.frame = centered(w - 103, 20, 17)
+        more.frame = centered(w - 29, 24, 26)
+        priority.frame = centered(w - 54, 20, 17)
         date.frame = centered(title.maxX, date.superview == nil ? 0 : (date.stringValue.hasPrefix("完成") ? 60 : 42), 16)
     }
 }
@@ -298,8 +288,7 @@ final class SectionDoc: NSView {
 
     func setSections(_ specs: [(String, [TodoItem])], target: AnyObject, editingId: UUID?,
                      expandedIds: Set<UUID>,
-                     toggleAction: Selector, deleteAction: Selector, shareAction: Selector,
-                     onEdit: @escaping (String) -> Void,
+                     toggleAction: Selector, menuAction: Selector,
                      onToggleExpand: @escaping (String) -> Void,
                      toggleStepAction: Selector, addStepAction: Selector, deleteStepAction: Selector,
                      collapsedIds: Set<UUID> = [],
@@ -332,7 +321,7 @@ final class SectionDoc: NSView {
             addSubview(header)
             let rows = items.map { item in
                 let row = RowView(item: item, highlighted: item.id == editingId, prefs: prefs, target: target,
-                                  toggleAction: toggleAction, deleteAction: deleteAction, shareAction: shareAction, onEdit: onEdit,
+                                  toggleAction: toggleAction, menuAction: menuAction,
                                   expanded: expandedIds.contains(item.id), onToggleExpand: onToggleExpand)
                 addSubview(row)
                 return row

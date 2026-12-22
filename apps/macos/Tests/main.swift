@@ -30,8 +30,9 @@ precondition(panel.alphaValue == 1 && root.titleField.isHidden)
 precondition(abs(root.layer!.backgroundColor!.alpha - 0.85) < 0.01)
 snapshot(content, "reading")
 root.setHovered(true)
-let shareButtons = walkViews(content).compactMap { $0 as? NSButton }.filter { $0.identifier?.rawValue.hasPrefix("share-") == true }
-precondition(!shareButtons.isEmpty && shareButtons.allSatisfy { $0.toolTip == "分享链接" && !$0.isHidden })
+let moreButtons = walkViews(content).compactMap { $0 as? NSButton }.filter { $0.identifier?.rawValue.hasPrefix("more-") == true }
+precondition(!moreButtons.isEmpty && moreButtons.allSatisfy { $0.toolTip == "更多操作" && !$0.isHidden })
+precondition(!walkViews(content).compactMap { $0 as? NSButton }.contains { $0.identifier?.rawValue.hasPrefix("share-") == true || $0.identifier?.rawValue.hasPrefix("edit-") == true || $0.identifier?.rawValue.hasPrefix("del-") == true })
 snapshot(content, "expanded")
 let options = SettingsView(prefs: Prefs(), onChange: { delegate.applyPreferences($0) })
 let host = NSPanel(contentRect: NSRect(x: 0,y: 0,width: 420,height: 540), styleMask: [.titled], backing: .buffered, defer: false)
@@ -136,8 +137,10 @@ collapseLabel.onClick?(collapseLabel.editId)
 precondition(walkViews(content).compactMap { $0 as? ProgressDetailView }.isEmpty)
 let expandAgain = walkViews(content).compactMap { $0 as? TitleLabel }.first { $0.editId == clickLabel.editId }!
 expandAgain.onClick?(expandAgain.editId)
-let pencil = walkViews(content).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "edit-" + clickLabel.editId }!
-pencil.performClick(nil)
+let rowMenu = delegate.rowMenu(for: clickLabel.editId)!
+precondition(rowMenu.items.map { $0.title } == ["编辑", "分享链接", "归档"])
+let editItem = rowMenu.item(withTitle: "编辑")!
+_ = NSApp.sendAction(editItem.action!, to: editItem.target, from: editItem)
 let clickedIntoEdit = delegate.root.dlSeg.isHidden && delegate.root.titleField.stringValue == clickTitle
 print("PENCIL EDIT TEST:", clickedIntoEdit ? "PASS" : "FAIL")
 precondition(clickedIntoEdit)
@@ -391,18 +394,16 @@ print("SINGLE EXPANSION TEST: PASS")
 let archiveTask = TodoItem(title: "归档测试任务", deadline: nil, importance: .medium)
 Store.shared.debugAdd(archiveTask)
 delegate.rebuild()
-let archiveButton = walkViews(content).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "del-" + archiveTask.id.uuidString }!
-precondition(archiveButton.toolTip == "归档")
-archiveButton.performClick(nil)
+let archiveButton = delegate.rowMenu(for: archiveTask.id.uuidString)!.item(withTitle: "归档")!
+_ = NSApp.sendAction(archiveButton.action!, to: archiveButton.target, from: archiveButton)
 let archivedItem = Store.shared.items.first { $0.id == archiveTask.id }!
 precondition(archivedItem.archived && archivedItem.archivedAt != nil && Store.shared.items.contains { $0.id == archiveTask.id })
 precondition(!delegate.root.doc.currentSpecs.flatMap { $0.1 }.contains { $0.id == archiveTask.id })
 delegate.root.viewSeg.selectedSegment = 5
 delegate.perform(Selector(("viewChanged:")), with: delegate.root.viewSeg)
 precondition(delegate.root.doc.currentSpecs.flatMap { $0.1 }.contains { $0.id == archiveTask.id })
-let restoreButton = walkViews(content).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "del-" + archiveTask.id.uuidString }!
-precondition(restoreButton.toolTip == "恢复")
-restoreButton.performClick(nil)
+let restoreButton = delegate.rowMenu(for: archiveTask.id.uuidString)!.item(withTitle: "恢复")!
+_ = NSApp.sendAction(restoreButton.action!, to: restoreButton.target, from: restoreButton)
 precondition(!Store.shared.items.first { $0.id == archiveTask.id }!.archived)
 delegate.root.viewSeg.selectedSegment = 0
 delegate.perform(Selector(("viewChanged:")), with: delegate.root.viewSeg)

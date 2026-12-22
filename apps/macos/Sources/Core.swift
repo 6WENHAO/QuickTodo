@@ -979,13 +979,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         }
     }
 
-    @objc private func shareTodo(_ sender: NSButton) {
+    @objc private func showMoreMenu(_ sender: NSButton) {
         guard let raw = sender.identifier?.rawValue,
-              let uuid = UUID(uuidString: raw.replacingOccurrences(of: "share-", with: "")),
-              let item = Store.shared.items.first(where: { $0.id == uuid }) else { return }
-        sender.isEnabled = false
-        SyncManager.shared.createShareLink(for: item) { [weak self, weak sender] result in
-            sender?.isEnabled = true
+              raw.hasPrefix("more-"),
+              let menu = rowMenu(for: String(raw.dropFirst(5))) else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: sender.bounds.width - 6, y: sender.bounds.height + 4), in: sender)
+    }
+
+    func rowMenu(for idStr: String) -> NSMenu? {
+        guard let uuid = UUID(uuidString: idStr),
+              let item = Store.shared.items.first(where: { $0.id == uuid }) else { return nil }
+        let menu = NSMenu()
+        let edit = NSMenuItem(title: "编辑", action: #selector(editFromRowMenu(_:)), keyEquivalent: "")
+        edit.target = self
+        edit.representedObject = idStr
+        edit.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
+        menu.addItem(edit)
+        let share = NSMenuItem(title: "分享链接", action: #selector(shareFromRowMenu(_:)), keyEquivalent: "")
+        share.target = self
+        share.representedObject = idStr
+        share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
+        menu.addItem(share)
+        let archive = NSMenuItem(title: item.archived ? "恢复" : "归档", action: #selector(archiveFromRowMenu(_:)), keyEquivalent: "")
+        archive.target = self
+        archive.representedObject = idStr
+        archive.image = NSImage(systemSymbolName: item.archived ? "arrow.uturn.backward.circle" : "archivebox", accessibilityDescription: nil)
+        menu.addItem(archive)
+        return menu
+    }
+
+    @objc private func editFromRowMenu(_ sender: NSMenuItem) {
+        if let idStr = sender.representedObject as? String { beginEditing(idStr) }
+    }
+
+    @objc private func shareFromRowMenu(_ sender: NSMenuItem) {
+        guard let idStr = sender.representedObject as? String,
+              let uuid = UUID(uuidString: idStr) else { return }
+        shareTask(uuid)
+    }
+
+    @objc private func archiveFromRowMenu(_ sender: NSMenuItem) {
+        guard let idStr = sender.representedObject as? String,
+              let uuid = UUID(uuidString: idStr) else { return }
+        toggleArchiveTask(uuid)
+    }
+
+    private func shareTask(_ uuid: UUID) {
+        guard let item = Store.shared.items.first(where: { $0.id == uuid }) else { return }
+        SyncManager.shared.createShareLink(for: item) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let link):
@@ -996,6 +1037,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
                 self.showShareAlert(title: "无法生成分享链接", message: error.message)
             }
         }
+    }
+
+    private func toggleArchiveTask(_ uuid: UUID) {
+        if let item = Store.shared.items.first(where: { $0.id == uuid }) {
+            if item.archived { Store.shared.unarchive(uuid) } else { Store.shared.archive(uuid) }
+        }
+        expandedIds.removeAll()
+        if editingId == uuid { exitEditing(); return }
+        rebuild()
     }
 
     private func showShareAlert(title: String, message: String, link: URL? = nil) {
@@ -1012,17 +1062,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             let response = alert.runModal()
             if let link, response == .alertFirstButtonReturn { NSWorkspace.shared.open(link) }
         }
-    }
-
-    @objc private func deleteTodo(_ sender: NSButton) {
-        guard let idStr = sender.identifier?.rawValue,
-              let uuid = UUID(uuidString: idStr.replacingOccurrences(of: "del-", with: "")) else { return }
-        if let item = Store.shared.items.first(where: { $0.id == uuid }) {
-            if item.archived { Store.shared.unarchive(uuid) } else { Store.shared.archive(uuid) }
-        }
-        expandedIds.removeAll()
-        if editingId == uuid { exitEditing(); return }
-        rebuild()
     }
 
     @objc private func clearDone() {
@@ -1198,9 +1237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         root.doc.setSections(specs, target: self, editingId: editingId,
                              expandedIds: expandedIds,
                              toggleAction: #selector(toggleDone(_:)),
-                             deleteAction: #selector(deleteTodo(_:)),
-                             shareAction: #selector(shareTodo(_:)),
-                              onEdit: { [weak self] idStr in self?.beginEditing(idStr) },
+                             menuAction: #selector(showMoreMenu(_:)),
                              onToggleExpand: { [weak self] idStr in self?.toggleExpanded(idStr) },
                              toggleStepAction: #selector(toggleStep(_:)),
                              addStepAction: #selector(addStep(_:)),

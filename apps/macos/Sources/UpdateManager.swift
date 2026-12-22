@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 enum AppVersion {
-    static let fallback = "1.2.0"
+    static let fallback = "1.3.0"
     static var current: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? fallback
     }
