@@ -202,8 +202,12 @@
       <h2>网页版</h2>
       <p>产品首页在 <code>/</code>（<code>apps/web/index.html</code>）；在线待办网页版在 <code>/app</code>（<code>apps/web/app.html</code>）。仓库运行时服务端读取这些文件，单独部署脚本时回退到内嵌 PAGE。旧链接 <code>/?user=…</code> 会自动跳到 <code>/app/?user=…</code>。</p>
       <ul>
-        <li>输入用户名即可新增/编辑/完成/归档/恢复任务，管理标签和进度，按状态筛选排序。</li>
-        <li>修改自动同步到使用同一服务端、同一用户名的 macOS 客户端。</li>
+        <li>六种视图：截止（已逾期 / 今天 / 接下来 7 天 / 更晚 / 无截止分组）、重要程度、时间、完成（按日期分组）、标签、归档。</li>
+        <li>搜索标题、标签和步骤；标签筛选；<code>/</code> 聚焦搜索，<code>n</code> 聚焦新建。</li>
+        <li>新增、编辑、完成、归档 / 恢复与「归档已完成」；进度清单可勾选、增删；已归档的完成项仍在完成视图可查。</li>
+        <li>每条任务可生成 7 天有效的只读分享链接（复用 macOS 端的同一个 <code>/api/share</code>）。</li>
+        <li>修改自动保存到同一个 <code>/api/sync</code>，每 20 秒自动刷新；顶部显示同步状态，可切换用户名。</li>
+        <li>响应式布局：桌面为深绿侧边栏 + 主工作区，手机将视图折叠为顶部横向导航。</li>
         <li>打开 <code>/share/&lt;token&gt;</code> 是只读分享页，包含「导入到 QuickTodo」按钮。</li>
       </ul>
     </section>
@@ -366,6 +370,7 @@ python3 sync_server.py --port 8787</code></pre>
     <section id="changelog">
       <h2>更新日志</h2>
       <div class="timeline">
+        <article><span>2026-12-22</span><h3>网页版工作台</h3><p>重做网页版：深绿侧栏工作台、六种视图、搜索与标签筛选、进度清单、编辑 / 分享弹窗、归档已完成与移动端适配。</p></article>
         <article><span>2026-12-22</span><h3>v1.3.4</h3><p>从设置或部署指南返回待办时不再重播窗口弹出动画，直接无动画恢复同一个待办弹窗。</p></article>
         <article><span>2026-12-22</span><h3>v1.3.3</h3><p>修复弹窗模式下进入设置或部署指南后顶部箭头消失：弹窗模式的设置页和指南继续复用同一个带箭头的 StatusPopupHostView。</p></article>
         <article><span>2026-12-22</span><h3>v1.3.2</h3><p>新增「设置 → 关于」页面：显示应用名称、版本 / Build、文档与 GitHub 链接，并提供「检查更新…」按钮；设置页底部不再放更新按钮。</p></article>
