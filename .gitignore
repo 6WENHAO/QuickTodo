@@ -1,0 +1,15 @@
+# Build and test artifacts
+.build/
+QuickTodo.app/
+
+# Python
+__pycache__/
+*.pyc
+
+# Server runtime data (contains user tasks)
+server/data/
+server/sync-server.json
+server/sync-server.json.migrated*
+
+# macOS
+.DS_Store
