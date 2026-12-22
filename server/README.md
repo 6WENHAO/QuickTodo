@@ -25,6 +25,7 @@
 - `POST /api/share`：`{"task":{...},"expiresInDays":7}` → `{"ok":true,"token":"...","path":"/share/<token>","expiresAt":...}`
 - `GET /share/<token>`：只读分享页（含「导入到 QuickTodo」按钮）；无效或过期返回 404
 - `GET /api/share/<token>`：读取分享快照 JSON：`{"ok":true,"task":{...},"expiresAt":...}`，供客户端导入
+- `GET /api/update`：读取同目录 `update.json` 的更新清单；`GET /download/<name>`：下载 `releases/<name>`
 
 服务端按用户名分区，同名用户共享同一份待办，不需要令牌。**用户名不是密码，不要在公网使用敏感口令。**
 
@@ -36,6 +37,16 @@
 Mac 客户端每条待办行的分享按钮会调用 `POST /api/share`，生成随机 token 的只读链接并复制到剪贴板；默认 7 天有效，`expiresInDays` 可为 1–365 天。链接只包含任务快照（标题、优先级、截止/完成时间、标签、进度），不包含同步用户名；分享页无编辑入口。过期或无效 token 返回 404，过期文件会被清理。
 
 分享页上的「导入到 QuickTodo」按钮调用 `quicktodo://import?link=<分享页 URL>`，由 macOS 版客户端读取 `GET /api/share/<token>` 并新建一条本地待办（可重复导入）。
+
+## 更新源
+
+更新源与 `data/` 同级：
+
+- `update.json`：`{"version":"1.1.0","url":"/download/QuickTodo-1.1.0.zip","sha256":"...","notes":"更新说明"}`
+- `releases/QuickTodo-1.1.0.zip`：压缩包内顶层是 `QuickTodo.app`（`ditto -c -k --sequesterRsrc --keepParent QuickTodo.app QuickTodo-1.1.0.zip`）
+- `sha256` 用 `shasum -a 256` 计算
+
+macOS 客户端启动后和每 6 小时请求 `GET /api/update`。下载后校验 SHA-256、Bundle ID、版本号与代码签名，再在退出后替换 App 并重启。
 
 ## HTTPS / 部署
 

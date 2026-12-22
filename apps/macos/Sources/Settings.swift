@@ -64,7 +64,7 @@ final class SettingsView: NSView {
         makeSyncPage()
         changePage()
 
-        let hint = label("更改会自动保存", in: self, x: 22, y: 497, width: 200, size: 12)
+        let hint = label("更改会自动保存 · v" + AppVersion.current, in: self, x: 22, y: 497, width: 220, size: 12)
         notes.append(hint)
         reset.frame = NSRect(x: 280, y: 492, width: 124, height: 32)
         reset.bezelStyle = .rounded

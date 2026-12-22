@@ -543,6 +543,20 @@ class State:
             if changed or is_new: self.save_user(user)
             return list(slot["tasks"]), int(slot.get("revision", 0))
 
+
+
+def update_manifest():
+    """读取 admin 放在 data 同级的 update.json。"""
+    if update_file is None: return None
+    try:
+        obj = json.loads(update_file.read_text(encoding="utf-8"))
+        if isinstance(obj, dict) and isinstance(obj.get("version"), str) and isinstance(obj.get("url"), str):
+            return obj
+    except Exception:
+        pass
+    return None
+
+
 class ShareStore:
     def __init__(self, path):
         self.dir = Path(path)
@@ -661,6 +675,8 @@ def render_missing_share_page():
 
 state = None
 shares = None
+update_file = None
+release_dir = None
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -714,6 +730,27 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if url.path == "/api/update":
+            info = update_manifest()
+            if info is None: return self.send_json(404, {"error": "no update manifest"})
+            return self.send_json(200, info)
+        if url.path.startswith("/download/"):
+            name = urllib.parse.unquote(url.path[len("/download/"):])
+            if not name or "/" in name or name in (".", "..") or release_dir is None:
+                return self.send_json(404, {"error": "not found"})
+            p = release_dir / name
+            try:
+                if not p.is_file(): return self.send_json(404, {"error": "not found"})
+                data = p.read_bytes()
+            except OSError:
+                return self.send_json(404, {"error": "not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         self.send_json(404, {"error": "not found"})
     def _read_json_body(self):
         n = int(self.headers.get("Content-Length", "0"))
@@ -761,7 +798,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "bad request: %s" % e})
 
 def main():
-    global state, shares
+    global state, shares, update_file, release_dir
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8787)
@@ -769,6 +806,9 @@ def main():
     args = ap.parse_args()
     state = State(args.data)
     shares = ShareStore(Path(args.data) / "shares")
+    data_root = Path(args.data).resolve().parent
+    update_file = data_root / "update.json"
+    release_dir = data_root / "releases"
     print("QuickTodo sync server http://%s:%d (按用户名分区，无需令牌)" % (args.host, args.port), flush=True)
     print("data dir:", args.data, "(每个用户名一个 JSON 文件)", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
@@ -810,8 +850,14 @@ Mac 客户端每条待办行有分享按钮，点击会生成 7 天有效的只�
   POST /api/share       {"task":{...},"expiresInDays":7} → {"token","path":"/share/<token>","expiresAt":...}
   GET  /share/<token>   只读分享页（过期或 token 无效返回 404）
   GET  /api/share/<token> 分享快照 JSON，供 macOS 客户端导入
+  GET  /api/update       更新清单 JSON（脚本同目录 update.json）
+  GET  /download/<name>  下载 releases/<name> 更新 zip
   每个任务带 updatedAt；同一任务以修改时间较新的版本为准，服务端合并所有设备任务。
   无需令牌。不同用户名的数据互相隔离；分享链接为随机 token，可匿名只读访问。
+
+更新发布：把新的 QuickTodo.app 压缩成 QuickTodo-版本.zip 放进脚本同目录 releases/，在 update.json 写：
+  {"version":"1.2.0","url":"/download/QuickTodo-1.2.0.zip","sha256":"shasum -a 256 的结果","notes":"更新说明"}
+App 启动后和每 6 小时检查 /api/update；发现新版本会弹「发现新版本」通知，点「一键更新」下载、校验并自动重启。
 """
 
     static func show() {
@@ -909,3 +955,9 @@ final class ServerGuideView: NSView {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("python3 sync_server.py --port 8787", forType: .string)
     }
+    @objc private func saveScript() {
+        let sp = NSSavePanel()
+        sp.nameFieldStringValue = "sync_server.py"
+        if sp.runModal() == .OK, let url = sp.url { try? ServerGuide.script.write(to: url, atomically: true, encoding: .utf8) }
+    }
+}

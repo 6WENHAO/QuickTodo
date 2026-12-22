@@ -536,6 +536,20 @@ class State:
             if changed or is_new: self.save_user(user)
             return list(slot["tasks"]), int(slot.get("revision", 0))
 
+
+
+def update_manifest():
+    """读取 admin 放在 data 同级的 update.json。"""
+    if update_file is None: return None
+    try:
+        obj = json.loads(update_file.read_text(encoding="utf-8"))
+        if isinstance(obj, dict) and isinstance(obj.get("version"), str) and isinstance(obj.get("url"), str):
+            return obj
+    except Exception:
+        pass
+    return None
+
+
 class ShareStore:
     def __init__(self, path):
         self.dir = Path(path)
@@ -654,6 +668,8 @@ def render_missing_share_page():
 
 state = None
 shares = None
+update_file = None
+release_dir = None
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -707,6 +723,27 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if url.path == "/api/update":
+            info = update_manifest()
+            if info is None: return self.send_json(404, {"error": "no update manifest"})
+            return self.send_json(200, info)
+        if url.path.startswith("/download/"):
+            name = urllib.parse.unquote(url.path[len("/download/"):])
+            if not name or "/" in name or name in (".", "..") or release_dir is None:
+                return self.send_json(404, {"error": "not found"})
+            p = release_dir / name
+            try:
+                if not p.is_file(): return self.send_json(404, {"error": "not found"})
+                data = p.read_bytes()
+            except OSError:
+                return self.send_json(404, {"error": "not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         self.send_json(404, {"error": "not found"})
     def _read_json_body(self):
         n = int(self.headers.get("Content-Length", "0"))
@@ -754,7 +791,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "bad request: %s" % e})
 
 def main():
-    global state, shares
+    global state, shares, update_file, release_dir
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8787)
@@ -762,6 +799,9 @@ def main():
     args = ap.parse_args()
     state = State(args.data)
     shares = ShareStore(Path(args.data) / "shares")
+    data_root = Path(args.data).resolve().parent
+    update_file = data_root / "update.json"
+    release_dir = data_root / "releases"
     print("QuickTodo sync server http://%s:%d (按用户名分区，无需令牌)" % (args.host, args.port), flush=True)
     print("data dir:", args.data, "(每个用户名一个 JSON 文件)", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

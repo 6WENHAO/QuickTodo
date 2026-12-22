@@ -338,6 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     private var showPanelItem: NSMenuItem?
     private var didFinishLaunching = false
     private var pendingShareURLs: [URL] = []
+    private var updateCheckTimer: Timer?
+    private var updateProgressAlert: NSAlert?
+    private var updateInstallStarted = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         debugSetup()
@@ -346,6 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         if prefs.floatingWindow { root.refreshHoverState() }
         didFinishLaunching = true
         processPendingShareURLs()
+        scheduleUpdateChecks()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -666,6 +670,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         let clearItem = NSMenuItem(title: "清除已完成", action: #selector(clearDone), keyEquivalent: "")
         clearItem.target = self
         menu.addItem(clearItem)
+        let updateItem = NSMenuItem(title: "检查更新…", action: #selector(checkForUpdatesAction), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "退出快速待办", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
@@ -877,6 +884,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
               let uuid = UUID(uuidString: idStr) else { return }
         Store.shared.toggleDone(uuid)
         rebuild()
+    }
+
+    private func scheduleUpdateChecks() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.checkForUpdates(manual: false) }
+        let timer = Timer(timeInterval: 6 * 60 * 60, repeats: true) { [weak self] _ in self?.checkForUpdates(manual: false) }
+        RunLoop.main.add(timer, forMode: .common)
+        updateCheckTimer = timer
+    }
+
+    @objc private func checkForUpdatesAction() { checkForUpdates(manual: true) }
+
+    private func checkForUpdates(manual: Bool) {
+        UpdateManager.shared.check(baseURL: prefs.syncURL) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let info):
+                if AppVersion.isNewer(info.version, than: AppVersion.current) {
+                    let skipped = UserDefaults.standard.string(forKey: "skippedUpdateVersion")
+                    if manual || skipped != info.version { self.promptForUpdate(info) }
+                } else if manual {
+                    self.showShareAlert(title: "已是最新版本", message: "当前版本 v" + AppVersion.current)
+                }
+            case .failure(let error):
+                if manual { self.showShareAlert(title: "检查更新失败", message: error.localizedDescription) }
+            }
+        }
+    }
+
+    private func promptForUpdate(_ info: UpdateInfo) {
+        let alert = NSAlert()
+        alert.messageText = "发现新版本 v" + info.version
+        var detail = "当前版本 v" + AppVersion.current
+        if let notes = info.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            detail += "\n\n" + notes
+        }
+        alert.informativeText = detail
+        alert.addButton(withTitle: "一键更新")
+        alert.addButton(withTitle: "稍后")
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self else { return }
+            if response == .alertFirstButtonReturn { self.startUpdate(info) }
+            else { UserDefaults.standard.set(info.version, forKey: "skippedUpdateVersion") }
+        }
+        if let panel, panel.isVisible { alert.beginSheetModal(for: panel, completionHandler: handle) }
+        else { handle(alert.runModal()) }
+    }
+
+    private func startUpdate(_ info: UpdateInfo) {
+        guard !updateInstallStarted else { return }
+        let alert = NSAlert()
+        alert.messageText = "正在下载新版本 v" + info.version + "…"
+        alert.informativeText = "下载并校验完成后会自动重启应用。"
+        alert.addButton(withTitle: "好")
+        updateProgressAlert = alert
+        if let panel, panel.isVisible { alert.beginSheetModal(for: panel) }
+        UpdateManager.shared.download(info, baseURL: prefs.syncURL) { [weak self] result in
+            guard let self else { return }
+            if let window = self.updateProgressAlert?.window, let parent = window.sheetParent {
+                parent.endSheet(window)
+            }
+            self.updateProgressAlert = nil
+            switch result {
+            case .success(let newApp):
+                self.updateInstallStarted = true
+                self.installUpdate(from: newApp)
+            case .failure(let error):
+                self.showShareAlert(title: "更新失败", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func installUpdate(from newApp: URL) {
+        let destination = Bundle.main.bundleURL
+        guard destination.pathExtension == "app" else {
+            showShareAlert(title: "更新失败", message: "当前不是从 QuickTodo.app 运行，无法自动替换。")
+            return
+        }
+        let script = UpdateManager.makeInstallScript(destination: destination, newApp: newApp, pid: ProcessInfo.processInfo.processIdentifier)
+        let scriptURL = newApp.deletingLastPathComponent().appendingPathComponent("install-update.sh")
+        do {
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = [scriptURL.path]
+            p.standardInput = FileHandle.nullDevice
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+        } catch {
+            showShareAlert(title: "更新失败", message: "无法启动更新安装程序：" + error.localizedDescription)
+        }
     }
 
     @objc private func shareTodo(_ sender: NSButton) {
