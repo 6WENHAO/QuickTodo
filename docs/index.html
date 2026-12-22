@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickTodo 文档 · 快速待办</title>
+<meta name="description" content="QuickTodo 完整文档：功能说明、macOS 客户端、网页版、同步服务端、分享导入、版本更新、部署与 API。">
+<link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem('qt-docs-theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#overview" aria-label="QuickTodo 文档首页">
+    <span class="brand-mark" aria-hidden="true">✓</span>
+    <span class="brand-text">QuickTodo <small>文档</small></span>
+  </a>
+  <div class="top-actions">
+    <span class="version-pill">v1.2.0</span>
+    <a class="top-link" href="https://github.com/6WENHAO/QuickTodo">GitHub</a>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色模式">◐</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="文档目录">
+    <h4>开始</h4>
+    <ul>
+      <li><a href="#overview">概览</a></li>
+      <li><a href="#platforms">平台状态</a></li>
+      <li><a href="#quickstart">快速开始</a></li>
+    </ul>
+    <h4>功能</h4>
+    <ul>
+      <li><a href="#views">待办与视图</a></li>
+      <li><a href="#floating">浮窗与交互</a></li>
+      <li><a href="#done-archive">完成与归档</a></li>
+      <li><a href="#tags-progress">标签与进度</a></li>
+    </ul>
+    <h4>同步与分享</h4>
+    <ul>
+      <li><a href="#sync">同步</a></li>
+      <li><a href="#sharing">分享与导入</a></li>
+      <li><a href="#web">网页版</a></li>
+      <li><a href="#server">服务端部署</a></li>
+      <li><a href="#api">API 参考</a></li>
+    </ul>
+    <h4>发布</h4>
+    <ul>
+      <li><a href="#updates">版本与更新</a></li>
+      <li><a href="#release">发布一条更新</a></li>
+    </ul>
+    <h4>开发</h4>
+    <ul>
+      <li><a href="#development">构建与自检</a></li>
+      <li><a href="#structure">目录结构</a></li>
+      <li><a href="#faq">FAQ</a></li>
+      <li><a href="#changelog">更新日志</a></li>
+    </ul>
+    <div class="side-foot">QuickTodo · 自托管同步<br>macOS · Web · Server</div>
+  </aside>
+
+  <main id="main">
+    <section id="overview" class="hero-section">
+      <p class="eyebrow">QUICKTODO / DOCUMENTATION</p>
+      <h1>把下一步，放在最顺手的地方。</h1>
+      <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 原生浮窗、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、一键导入和自动更新。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.2.0.zip">下载 macOS 1.2.0</a>
+        <a class="btn" href="https://quicktodo.askhow.top/">打开网页版</a>
+        <a class="btn ghost" href="https://github.com/6WENHAO/QuickTodo">GitHub 源码</a>
+      </div>
+      <figure class="hero-shot">
+        <img src="assets/app-light.png" alt="QuickTodo macOS 待办窗口截图" loading="lazy">
+        <figcaption>macOS 版内置浮窗，鼠标移入展开完整界面。</figcaption>
+      </figure>
+      <div class="fact-row">
+        <div><strong>1.2.0</strong><span>macOS 当前版本</span></div>
+        <div><strong>420 × 540</strong><span>统一窗口尺寸</span></div>
+        <div><strong>7 天</strong><span>分享链接默认有效期</span></div>
+        <div><strong>Python 3</strong><span>服务端仅用标准库</span></div>
+      </div>
+    </section>
+
+    <section id="platforms">
+      <h2>平台状态</h2>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>平台</th><th>状态</th><th>入口</th></tr></thead>
+        <tbody>
+          <tr><td>macOS</td><td><span class="badge ok">已实现</span></td><td>AppKit / Swift 原生客户端，见下方文档</td></tr>
+          <tr><td>网页版</td><td><span class="badge ok">已实现</span></td><td><a href="https://quicktodo.askhow.top/">quicktodo.askhow.top</a>，由同步服务提供</td></tr>
+          <tr><td>Windows</td><td><span class="badge">预留</span></td><td><code>apps/windows/</code></td></tr>
+          <tr><td>iOS</td><td><span class="badge">预留</span></td><td><code>apps/ios/</code></td></tr>
+          <tr><td>Android</td><td><span class="badge">预留</span></td><td><code>apps/android/</code></td></tr>
+          <tr><td>鸿蒙</td><td><span class="badge">预留</span></td><td><code>apps/harmony/</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>各平台共享同一套同步 API 与数据格式。当前仓库只实现了 macOS 客户端和网页版。</p>
+    </section>
+
+    <section id="quickstart">
+      <h2>快速开始</h2>
+      <h3>macOS</h3>
+      <ol class="steps">
+        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.2.0.zip">QuickTodo-1.2.0.zip</a> 并解压，得到 <code>QuickTodo.app</code>。</li>
+        <li>首次打开会要求输入用户名；同步地址默认是 <code>https://quicktodo.askhow.top</code>。</li>
+        <li>应用常驻菜单栏，不占 Dock。鼠标移入浮窗即可展开输入框和待办列表。</li>
+        <li>如果 macOS 提示无法验证开发者：右键 App →「打开」。当前构建为 ad-hoc 签名。</li>
+      </ol>
+      <h3>网页版</h3>
+      <pre><button class="copy">复制</button><code>https://quicktodo.askhow.top/</code></pre>
+      <p>也可以带用户名直接打开：<code>https://quicktodo.askhow.top/?user=你的用户名</code>。网页版与 macOS 客户端填同一个服务端地址、同一个用户名即可同步。</p>
+      <div class="callout"><b>首次配置：</b>「设置 → 同步」填写服务端地址与用户名。用户名不是密码，不要在公网使用敏感口令。</div>
+    </section>
+
+    <section id="views">
+      <h2>待办与视图</h2>
+      <p>底部可按<strong>截止、重要、时间、完成、标签、归档</strong>查看待办。标题里的 <code>#标签</code> 会自动拆分为标签；多个标签用空格分隔。标题输入后按回车或点加号添加。</p>
+      <div class="feature-grid">
+        <article class="feature"><h3>截止与重要</h3><p>选择高 / 中 / 低重要程度与截止日期；「设置 → 待办」可显示或隐藏截止日期、重要程度。</p></article>
+        <article class="feature"><h3>标签</h3><p>标签视图按标签分栏；没有标签的归入「未分类」。</p></article>
+        <article class="feature"><h3>时间</h3><p>按创建时间倒序查看全部待办。</p></article>
+        <article class="feature"><h3>新建与编辑</h3><p>点击铅笔进入编辑，回车保存，Esc 取消；取消勾选「截止」可清除日期。</p></article>
+      </div>
+    </section>
+
+    <section id="floating">
+      <h2>浮窗与交互</h2>
+      <ul>
+        <li>鼠标移开后窗口透明收起，只显示最近创建的若干条未完成待办；悬停后展开完整列表和操作区。可在「设置 → 浮窗 → 收起显示条数」调整 1–20 条。</li>
+        <li>「设置 → 浮窗 → 启用浮窗」可完全关闭桌面浮窗：此时点击菜单栏图标，会从图标下方弹出完整待办窗口；再点图标或切到别的应用会自动收起。右键图标可打开设置、同步、退出菜单。</li>
+        <li>待办窗口、图标弹窗和设置页统一为 420 × 540。浮窗页可关闭「移出后缩成小浮窗」「移出后只显示待办文字」和「展开与收起动画」。</li>
+        <li>图标弹窗的缩放由 Core Animation 驱动：整体从 10% 放大到 100%，以顶部中央的箭头尖为轴心，不改变内容布局。</li>
+        <li>鼠标移入时文字先渐隐再展开主界面；窗口缩放时背景透明度和描边颜色同步渐变。</li>
+        <li>点图钉可切换置顶。</li>
+      </ul>
+    </section>
+
+    <section id="done-archive">
+      <h2>完成与归档</h2>
+      <h3>已完成</h3>
+      <ul>
+        <li>勾选完成后自动记录完成时间。</li>
+        <li><strong>已完成任务只显示在「完成」视图</strong>；截止、重要、时间、标签与归档视图不再显示已完成项。</li>
+        <li>「完成」视图按「今天完成 / 昨天完成 / 日期」分组，并显示完成时刻；同时包含已归档的完成项，避免找不到。</li>
+        <li>进入完成视图时默认只展开「今天完成」，更早的日期折叠为日期标题；点击日期可展开/折叠，同时只能展开一天。</li>
+      </ul>
+      <h3>归档</h3>
+      <ul>
+        <li>行尾的归档按钮不会真正删除任务：任务进入「归档」视图，可点「恢复」找回。</li>
+        <li>「归档已完成」会批量归档未归档的已完成任务，但任务仍保留在完成视图。</li>
+        <li>归档视图只显示未完成的归档项（已完成项统一在「完成」视图）。</li>
+      </ul>
+    </section>
+
+    <section id="tags-progress">
+      <h2>标签与进度</h2>
+      <p>点击待办标题可以展开/收起「进度列表」。勾选进度项会更新进度；输入框回车新增进度项；× 删除。每条任务行显示「已完成 / 总数 · 百分比」预览。</p>
+      <pre><button class="copy">复制</button><code>写周报 #工作 #重要</code></pre>
+      <p>上面的标题会被拆成标题「写周报」与标签「工作」「重要」。</p>
+      <p>新建待办时可选择重要程度和截止日期；编辑时同样可以调整。任务在每台设备之间通过 <code>updatedAt</code> 合并：较新的修改优先。</p>
+    </section>
+
+    <section id="sync">
+      <h2>同步</h2>
+      <p>在「设置 → 同步」填写服务端地址和用户名。默认地址 <code>https://quicktodo.askhow.top</code>，无需令牌。其他设备填写相同地址与用户名即可同步同一份待办。</p>
+      <ul>
+        <li>自动同步默认每 60 秒一次，可在设置里调整为 15–300 秒。</li>
+        <li>增删改、勾选、标签、进度、归档、切换视图、展开进度和悬停等界面操作都会触发同步；短时间多次请求会合并。</li>
+        <li>同步进行中收到的新请求会直接丢弃，不排队累加。</li>
+        <li>每个任务保存 <code>updatedAt</code>，同一任务以修改时间较新的版本为准。</li>
+        <li>菜单栏「立即同步」可手动同步；状态显示最近同步时间、用户名和任务数。</li>
+      </ul>
+      <p>本地数据：<code>~/Library/Application Support/QuickTodo/tasks.json</code>。备份时复制该文件即可。</p>
+    </section>
+
+    <section id="sharing">
+      <h2>分享与导入</h2>
+      <h3>生成只读分享链接</h3>
+      <p>每条待办行在日期和铅笔按钮之间有一个分享图标（方框上箭头）。点击后：</p>
+      <ol class="steps">
+        <li>服务端生成随机 token 的只读链接并自动复制到剪贴板；弹窗显示链接，可点「打开链接」。</li>
+        <li>链接格式：<code>https://你的同步地址/share/&lt;token&gt;</code>，默认 <strong>7 天有效</strong>。</li>
+        <li>分享只包含任务快照：标题、优先级、截止/完成时间、标签、进度；<strong>不包含同步用户名</strong>。</li>
+        <li>只读页面没有编辑入口；过期或无效 token 返回 404，过期文件会被清理。</li>
+      </ol>
+      <h3>从链接一键导入</h3>
+      <p>打开分享页，点击「导入到 QuickTodo」：浏览器会通过 <code>quicktodo://import?link=…</code> 唤起 macOS 客户端，读取 <code>/api/share/&lt;token&gt;</code> 快照并新建一条本地待办。即使 App 尚未运行，也能冷启动后完成导入。</p>
+      <ul>
+        <li>保留标题、重要性、截止日期、标签、进度和完成状态。</li>
+        <li>重新生成新的本地 UUID；同一链接可以重复导入。</li>
+        <li>导入成功后会在对应视图中显示，并弹窗提示。</li>
+      </ul>
+      <pre><button class="copy">复制</button><code>POST /api/share
+{"task": {"title":"写周报","importance":"高","deadline":"2026-12-23","tags":["工作"],"progress":[{"title":"列出提纲","done":true}]}, "expiresInDays": 7}
+→ {"ok":true,"token":"…","path":"/share/…","expiresAt":…}</code></pre>
+      <p>分享文件在服务端 <code>data/shares/&lt;token&gt;.json</code>。</p>
+    </section>
+
+    <section id="web">
+      <h2>网页版</h2>
+      <p>网页版是单页 HTML（<code>apps/web/index.html</code>），由同步服务端在 <code>/</code> 与 <code>/index.html</code> 提供。仓库运行时服务端优先读取该文件，单独部署脚本时回退到内嵌 PAGE。</p>
+      <ul>
+        <li>输入用户名即可新增/编辑/完成/归档/恢复任务，管理标签和进度，按状态筛选排序。</li>
+        <li>修改自动同步到使用同一服务端、同一用户名的 macOS 客户端。</li>
+        <li>打开 <code>/share/&lt;token&gt;</code> 是只读分享页，包含「导入到 QuickTodo」按钮。</li>
+      </ul>
+    </section>
+
+    <section id="server">
+      <h2>服务端部署</h2>
+      <p>服务端仅用 Python 3 标准库，无第三方依赖。在仓库根目录运行：</p>
+      <pre><button class="copy">复制</button><code>cd server
+python3 sync_server.py --port 8787</code></pre>
+      <p>默认监听 <code>0.0.0.0:8787</code>，数据目录默认是 <code>server/data/</code>，可用 <code>--data</code> 指定。生产环境建议监听 <code>127.0.0.1</code> 并通过 HTTPS 反向代理：</p>
+      <pre><button class="copy">复制</button><code># Caddy
+todo.example.com {
+  reverse_proxy 127.0.0.1:8787
+}
+
+# Nginx
+location / {
+  proxy_pass http://127.0.0.1:8787;
+}</code></pre>
+      <p>线上当前部署在 <code>/opt/quicktodo-sync/</code>，服务名 <code>quicktodo-sync</code>，数据在 <code>/opt/quicktodo-sync/data/</code>。</p>
+      <h3>数据结构</h3>
+      <ul>
+        <li><code>data/&lt;URL 编码用户名&gt;.json</code>：每个用户名一个文件，内容为 <code>{"user":"…","revision":N,"tasks":[…]}</code>。</li>
+        <li><code>data/shares/&lt;token&gt;.json</code>：分享快照、创建时间与到期时间。</li>
+        <li><code>update.json</code>：更新清单；<code>releases/</code>：更新 zip。</li>
+        <li>旧版合并的 <code>sync-server.json</code> 首次启动会自动拆分并把旧文件改名为 <code>sync-server.json.migrated</code>。</li>
+      </ul>
+      <h3>systemd 示例</h3>
+      <pre><button class="copy">复制</button><code>[Unit]
+Description=QuickTodo sync server
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/quicktodo-sync/sync_server.py --host 127.0.0.1 --port 8787 --data /opt/quicktodo-sync/data
+Restart=always
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+      <p>备份：复制整个 <code>data/</code> 目录即可。应用内「设置 → 同步 → 部署指南…」也包含同样的部署步骤和可复制的脚本。</p>
+    </section>
+
+    <section id="api">
+      <h2>API 参考</h2>
+      <p>所有 API 由同步服务端提供，无需认证。不同用户名数据隔离；分享链接使用随机 token。</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>方法 / 路径</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET /health</code></td><td><code>{"ok":true,"users":N,"tasks":N}</code></td></tr>
+          <tr><td><code>GET /api/tasks?user=…</code></td><td><code>{"tasks":[…],"revision":N}</code></td></tr>
+          <tr><td><code>POST /api/sync</code></td><td><code>{"user":"…","tasks":[…]} → {"tasks":[…],"revision":N}</code></td></tr>
+          <tr><td><code>POST /api/share</code></td><td>创建只读分享：<code>task</code> + 可选 <code>expiresInDays</code>（1–365，默认 7）</td></tr>
+          <tr><td><code>GET /api/share/&lt;token&gt;</code></td><td>读取分享快照 JSON，供客户端导入</td></tr>
+          <tr><td><code>GET /share/&lt;token&gt;</code></td><td>只读 HTML 分享页（含导入按钮）</td></tr>
+          <tr><td><code>GET /api/update</code></td><td>读取 <code>update.json</code> 更新清单</td></tr>
+          <tr><td><code>GET /download/&lt;name&gt;</code></td><td>下载 <code>releases/&lt;name&gt;</code> 更新 zip</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <h3>分享 API 细节</h3>
+      <pre><button class="copy">复制</button><code>POST /api/share
+{
+  "task": {
+    "title": "写周报",
+    "done": false,
+    "importance": "高",
+    "deadline": "2026-12-23",
+    "deadlineOverdue": false,
+    "completedAt": null,
+    "tags": ["工作"],
+    "progress": [{"title": "列出提纲", "done": true}]
+  },
+  "expiresInDays": 7
+}
+→ {"ok": true, "token": "…", "path": "/share/…", "expiresAt": 176…, "expiresInDays": 7}</code></pre>
+      <p>未知 token、无效 token 或过期 token 返回 404；过期文件会在读取或下次创建分享时清理。</p>
+    </section>
+
+    <section id="updates">
+      <h2>版本与更新</h2>
+      <p>macOS 版本号来自 <code>Info.plist</code> 的 <code>CFBundleShortVersionString</code>（Build 号在 <code>CFBundleVersion</code>），设置页页脚会显示当前版本。当前是 <strong>v1.2.0</strong>。</p>
+      <ul>
+        <li>App 启动 4 秒后检查一次 <code>/api/update</code>，之后每 6 小时检查一次。</li>
+        <li>状态栏右键菜单有「检查更新…」可立即检查。</li>
+        <li>发现版本更高时弹出「发现新版本」，显示当前版本、新版本和更新说明；可点「稍后」。</li>
+        <li>点「一键更新」后下载 zip，校验 <strong>SHA-256、Bundle ID、版本号与代码签名</strong>；校验通过则退出后由辅助脚本替换 App 并自动重新启动。</li>
+      </ul>
+      <pre><button class="copy">复制</button><code>GET https://your-server/api/update
+{
+  "version": "1.2.0",
+  "url": "/download/QuickTodo-1.2.0.zip",
+  "sha256": "…",
+  "notes": "更新说明"
+}</code></pre>
+    </section>
+
+    <section id="release">
+      <h2>发布一条更新</h2>
+      <ol class="steps">
+        <li>把 <code>apps/macos/Info.plist</code> 中的 <code>CFBundleShortVersionString</code> 改大（如 1.3.0），<code>CFBundleVersion</code> 加一。</li>
+        <li>在仓库根目录运行 <code>./apps/macos/build.sh</code>：它会自检、编译、签名并组装 <code>QuickTodo.app</code>。</li>
+        <li>在 <code>apps/macos</code> 下打包并算哈希：
+          <pre><button class="copy">复制</button><code>ditto -c -k --sequesterRsrc --keepParent QuickTodo.app /tmp/QuickTodo-1.3.0.zip
+shasum -a 256 /tmp/QuickTodo-1.3.0.zip</code></pre>
+        </li>
+        <li>把 zip 上传到服务端的 <code>releases/</code> 目录，并把 <code>update.json</code> 指向新版本（版本号、下载路径、sha256、notes）。</li>
+        <li>不用重启服务端。用 <code>curl /api/update</code> 核对，再在 App 里点「检查更新…」测试。</li>
+      </ol>
+      <div class="callout"><b>注意：</b>更新 zip 的顶层必须是 <code>QuickTodo.app</code>；<code>sha256</code> 必须与 zip 一致，否则客户端会拒绝安装。</div>
+    </section>
+
+    <section id="development">
+      <h2>构建与自检</h2>
+      <p>需要 macOS 13+、Xcode 命令行工具（Swift <code>swiftc</code>）和 Python 3。仓库根目录运行：</p>
+      <pre><button class="copy">复制</button><code>git clone https://github.com/6WENHAO/QuickTodo.git
+cd QuickTodo
+./apps/macos/build.sh
+open apps/macos/QuickTodo.app</code></pre>
+      <p><code>build.sh</code> 会先运行完整自检（使用内存示例与临时偏好域，不读取真实待办），再用 Swift 编译、复制 <code>Info.plist</code> 与 AppIcon、执行 ad-hoc 签名。构建产物 <code>QuickTodo.app</code> 与 <code>.build/</code> 不纳入 Git。</p>
+      <pre><button class="copy">复制</button><code># 单独运行自检（均只覆盖临时数据）
+./apps/macos/build.sh
+
+# 启动本地同步服务
+cd server
+python3 sync_server.py --port 8787</code></pre>
+    </section>
+
+    <section id="structure">
+      <h2>目录结构</h2>
+      <pre><button class="copy">复制</button><code>QuickTodo/
+├── apps/
+│   ├── macos/              # macOS 原生客户端（AppKit / Swift）
+│   │   ├── Sources/        # Swift 源码
+│   │   ├── Tests/          # 自检 harness
+│   │   ├── Assets/         # 图标、AppIcon.icns
+│   │   ├── Info.plist      # 版本号与 quicktodo:// URL scheme
+│   │   └── build.sh
+│   ├── web/                # 网页版 index.html
+│   ├── windows/            # 预留
+│   ├── ios/                # 预留
+│   ├── android/            # 预留
+│   └── harmony/            # 预留
+├── server/                 # Python 同步服务端
+├── docs/                   # 本 GitHub Pages 文档站
+└── README.md</code></pre>
+      <p><code>apps/&lt;平台&gt;/</code> 是各客户端独立入口，<code>server/</code> 是共享后端。当前可用的客户端是 macOS 与网页版。</p>
+    </section>
+
+    <section id="faq">
+      <h2>FAQ</h2>
+      <details><summary>QuickTodo 会自动归档已完成任务吗？</summary><p>不会。没有每日自动归档逻辑；需要手动点「归档已完成」或菜单里的「清除已完成」。</p></details>
+      <details><summary>分享链接会暴露同步用户名吗？</summary><p>不会。分享只保存任务快照（标题、优先级、时间、标签、进度），不含用户名。</p></details>
+      <details><summary>为什么我还没收到更新通知？</summary><p>App 启动 4 秒后检查一次，之后每 6 小时一次。想立刻检查：右键菜单栏图标 →「检查更新…」。也可以在「稍后」后再次手动检查。</p></details>
+      <details><summary>数据存在哪里？怎么备份？</summary><p>macOS 本地在 <code>~/Library/Application Support/QuickTodo/tasks.json</code>；服务端在 <code>data/</code> 目录，复制整个目录即可。</p></details>
+      <details><summary>用户名算密码吗？</summary><p>不算。用户名不是认证凭据；服务端没有登录系统，公网使用时请勿在用户名中使用敏感信息。</p></details>
+      <details><summary>为什么首次打开 macOS 版会提示开发者无法验证？</summary><p>当前构建为 ad-hoc 签名而不是 Apple Developer ID 公证。右键 App →「打开」即可。</p></details>
+      <details><summary>Windows / iOS / Android / 鸿蒙现在可用吗？</summary><p>这些目录目前只是预留，尚未实现；当前可用的是 macOS 和网页版。</p></details>
+    </section>
+
+    <section id="changelog">
+      <h2>更新日志</h2>
+      <div class="timeline">
+        <article><span>2026-12-22</span><h3>v1.2.0</h3><p>更新流程测试版本：仅提升版本号，用于验证更新通知与一键更新。</p></article>
+        <article><span>2026-12-22</span><h3>v1.1.0</h3><p>新增只读分享链接与一键导入；新增版本号显示、更新检查与一键更新；完成视图按日期折叠，同时只展开一天；已完成只在完成视图出现；补回编辑菜单（⌘C/⌘V）和 quicktodo:// URL scheme。</p></article>
+        <article><span>2026-12-21</span><h3>v1.0.0</h3><p>首个发布版本：macOS 浮窗待办、标签、进度、归档、同步与网页版。</p></article>
+      </div>
+    </section>
+
+    <footer class="page-foot">
+      <p>QuickTodo 文档 · 静态页面，自动部署到 GitHub Pages。发现错误请到 <a href="https://github.com/6WENHAO/QuickTodo">GitHub</a> 提 issue。</p>
+      <p><a href="#overview">↑ 回到顶部</a></p>
+    </footer>
+  </main>
+</div>
+<script src="main.js" defer></script>
+</body>
+</html>
