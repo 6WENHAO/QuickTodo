@@ -441,6 +441,18 @@ summary { cursor:pointer; color:var(--tint); font-size:13px; font-weight:600; }
 </html>
 '''
 
+
+WEB_PAGE_FILE = Path(__file__).resolve().parent.parent / "apps" / "web" / "index.html"
+
+def page_bytes():
+    """网页版优先读取仓库里的 apps/web/index.html；单文件部署时回退到内嵌 PAGE。"""
+    try:
+        if WEB_PAGE_FILE.is_file():
+            return WEB_PAGE_FILE.read_bytes()
+    except OSError:
+        pass
+    return PAGE.encode("utf-8")
+
 class State:
     def __init__(self, path):
         self.dir = Path(path)
@@ -539,7 +551,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         if url.path in ("/", "/index.html"):
-            data = PAGE.encode("utf-8")
+            data = page_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
