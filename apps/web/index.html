@@ -167,7 +167,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
           <h2>QuickTodo for macOS</h2>
           <p class="dl-meta">版本 <span data-version>1.3.4</span> · macOS 13+ · .dmg · 约 496 KB</p>
           <p class="dl-notes" id="release-notes">从设置或部署指南返回待办时不再重播窗口弹出动画，直接无动画恢复同一个待办弹窗。</p>
-          <p class="sha">SHA-256 <code id="release-sha">2375b1a0f22dece47250cee3f72195724836588fcbfb44f332b244474db2b642</code></p>
+          <p class="sha">SHA-256 <code id="release-sha">929210d935ad4df1464c2e46803e5389b8d12b51b73188f20958b090d3b998bb</code></p>
         </div>
         <div class="dl-side">
           <a class="btn primary" data-download href="/download/QuickTodo-1.3.4.dmg">下载安装包 .dmg <span class="arrow" aria-hidden="true">↓</span></a>
@@ -243,7 +243,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
     if (info.dmgSha256 || info.sha256) setText('#release-sha', info.dmgSha256 || info.sha256);
     if (info.notes) setText('#release-notes', info.notes);
   }
-  var fallback = { version: '1.3.4', dmg: '/download/QuickTodo-1.3.4.dmg', dmgSha256: '2375b1a0f22dece47250cee3f72195724836588fcbfb44f332b244474db2b642' };
+  var fallback = { version: '1.3.4', dmg: '/download/QuickTodo-1.3.4.dmg', dmgSha256: '929210d935ad4df1464c2e46803e5389b8d12b51b73188f20958b090d3b998bb' };
   fetch('/api/update', { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw 0; return r.json(); })
     .then(setDownload).catch(function () { setDownload(fallback); });
