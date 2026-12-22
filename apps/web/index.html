@@ -120,9 +120,9 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
           <h1>待办，<br>放在菜单栏。</h1>
           <p class="lede">QuickTodo 是一个简单的待办工具。它常驻在菜单栏，鼠标移入就展开；用截止日期、重要程度、标签和进度把事理清楚。数据留在本机，同步也可以用自己的服务器。</p>
           <div class="hero-actions">
-            <a class="btn primary" data-download href="/download/QuickTodo-1.3.2.zip">下载 macOS 版 <span class="arrow" aria-hidden="true">↓</span></a>
+            <a class="btn primary" data-download href="/download/QuickTodo-1.3.4.dmg">下载 macOS 版 <span class="arrow" aria-hidden="true">↓</span></a>
             <a class="btn" href="/app">打开网页版 <span aria-hidden="true">→</span></a>
-            <span class="version-label">v<span data-version>1.3.2</span></span>
+            <span class="version-label">v<span data-version>1.3.4</span></span>
           </div>
           <p class="hero-note">没有账号系统。第一次打开填一个同步用户名即可，也可以完全离线使用。</p>
         </div>
@@ -165,14 +165,14 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
         <div>
           <p class="eyebrow">Download</p>
           <h2>QuickTodo for macOS</h2>
-          <p class="dl-meta">版本 <span data-version>1.3.2</span> · macOS 13+ · 约 453 KB</p>
-          <p class="dl-notes" id="release-notes">设置新增「关于」标签页：显示应用名称、版本 / Build、文档与 GitHub 链接，并集中提供「检查更新…」按钮。</p>
-          <p class="sha">SHA-256 <code id="release-sha">c98f533d40a9b4cdcc5eb1e1b5bc084d0448ce475461495a8c742612ed2f36ab</code></p>
+          <p class="dl-meta">版本 <span data-version>1.3.4</span> · macOS 13+ · .dmg · 约 496 KB</p>
+          <p class="dl-notes" id="release-notes">从设置或部署指南返回待办时不再重播窗口弹出动画，直接无动画恢复同一个待办弹窗。</p>
+          <p class="sha">SHA-256 <code id="release-sha">2375b1a0f22dece47250cee3f72195724836588fcbfb44f332b244474db2b642</code></p>
         </div>
         <div class="dl-side">
-          <a class="btn primary" data-download href="/download/QuickTodo-1.3.2.zip">下载 zip <span class="arrow" aria-hidden="true">↓</span></a>
+          <a class="btn primary" data-download href="/download/QuickTodo-1.3.4.dmg">下载安装包 .dmg <span class="arrow" aria-hidden="true">↓</span></a>
           <a class="btn" href="https://6wenhao.github.io/QuickTodo/#quickstart">安装步骤</a>
-          <small>解压后打开 QuickTodo.app<br>首次打开如提示，可右键 → 打开</small>
+          <small>打开 .dmg 后，把 QuickTodo 拖到 Applications<br>首次打开如提示，可右键 → 打开</small>
         </div>
       </div>
     </div>
@@ -183,7 +183,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
       <p class="eyebrow">Start</p>
       <h2>三步开始。</h2>
       <ol class="flow">
-        <li><b>下载并打开</b>解压 zip，打开 QuickTodo.app。它会待在菜单栏。</li>
+        <li><b>下载并打开</b>打开 .dmg，把 QuickTodo 拖到 Applications，再从应用程序文件夹打开。它会待在菜单栏。</li>
         <li><b>填一个用户名</b>同步地址默认就是本站。第一次启动时填写；不填也能离线使用。</li>
         <li><b>记下第一件事</b>输入标题，选择重要程度和截止日期，按回车。</li>
       </ol>
@@ -236,13 +236,14 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
     if (!info || !info.version) return;
     setText('[data-version]', info.version);
     document.querySelectorAll('[data-download]').forEach(function (a) {
-      a.href = info.url || ('/download/QuickTodo-' + info.version + '.zip');
-      a.setAttribute('download', 'QuickTodo-' + info.version + '.zip');
+      var dmg = info.dmg || info.url;
+      a.href = dmg || ('/download/QuickTodo-' + info.version + '.dmg');
+      a.setAttribute('download', dmg ? (dmg.split('/').pop() || 'QuickTodo.dmg') : ('QuickTodo-' + info.version + '.dmg'));
     });
-    if (info.sha256) setText('#release-sha', info.sha256);
+    if (info.dmgSha256 || info.sha256) setText('#release-sha', info.dmgSha256 || info.sha256);
     if (info.notes) setText('#release-notes', info.notes);
   }
-  var fallback = { version: '1.3.2', url: '/download/QuickTodo-1.3.2.zip' };
+  var fallback = { version: '1.3.4', dmg: '/download/QuickTodo-1.3.4.dmg', dmgSha256: '2375b1a0f22dece47250cee3f72195724836588fcbfb44f332b244474db2b642' };
   fetch('/api/update', { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw 0; return r.json(); })
     .then(setDownload).catch(function () { setDownload(fallback); });

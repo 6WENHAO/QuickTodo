@@ -785,7 +785,8 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self.send_json(404, {"error": "not found"})
             self.send_response(200)
-            self.send_header("Content-Type", "application/zip")
+            ctype = "application/x-apple-diskimage" if p.suffix.lower() == ".dmg" else "application/zip"
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
