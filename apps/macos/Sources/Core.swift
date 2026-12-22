@@ -570,6 +570,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         if initial || withoutOpacity != p || old == p { rebuild() }
     }
 
+    /// 设置 / 部署指南的内容切换。弹窗模式下继续复用带箭头的 StatusPopupHostView。
+    private func presentSettingsContent(_ view: NSView) {
+        if prefs.floatingWindow {
+            if panel.contentView !== view { panel.contentView = view }
+            return
+        }
+        let host: StatusPopupHostView
+        if let existing = panel.contentView as? StatusPopupHostView, existing.rootView === root {
+            host = existing
+        } else if let existing = statusPopupHost, existing.rootView === root {
+            host = existing
+        } else {
+            host = StatusPopupHostView(root: root)
+            statusPopupHost = host
+        }
+        host.setContent(view)
+        if panel.contentView !== host { panel.contentView = host }
+        host.layoutSubtreeIfNeeded()
+    }
+
     @objc private func showSettings() {
         hideStatusPopup()
         SyncManager.shared.requestSync()
@@ -585,7 +605,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             // Defensive: setting flag is true but content was replaced (e.g. from guide or popup).
             if panel.contentView !== settingsView {
                 panel.title = "QuickTodo 设置"
-                panel.contentView = settingsView
+                if let settingsView { presentSettingsContent(settingsView) }
             }
             NSApp.activate(ignoringOtherApps: true)
             panel.makeKeyAndOrderFront(nil)
@@ -596,8 +616,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         settingsView?.appearance = prefs.appearance
         settingsView?.sync(prefs)
         panel.title = "QuickTodo 设置"
-        panel.contentView = settingsView
-        let size = NSSize(width: 420, height: 540)
+        if let settingsView { presentSettingsContent(settingsView) }
+        let size = NSSize(width: 420, height: 540 + (prefs.floatingWindow ? 0 : qtStatusArrowHeight))
         let old = settingsReturnFrame
         var f = NSRect(x: old.maxX - size.width, y: old.maxY - size.height, width: size.width, height: size.height)
         if let screen = panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame {
@@ -605,6 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             f.origin.y = max(screen.minY, min(f.minY, screen.maxY - size.height))
         }
         panel.setFrame(f, display: true)
+        panel.contentView?.layoutSubtreeIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
     }
@@ -614,7 +635,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         guard settingsShowing else { return }
         settingsShowing = false
         panel.title = "快速待办"
-        panel.contentView = root
+        presentSettingsContent(root)
         if settingsReturnFrame != .zero {
             panel.setFrame(settingsReturnFrame, display: false)
             settingsReturnFrame = .zero
@@ -636,14 +657,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         guard settingsShowing else { return }
         let guide = ServerGuideView(onClose: { [weak self] in self?.returnToSettings() })
         guide.frame = NSRect(x: 0, y: 0, width: 420, height: 540)
-        panel.contentView = guide
+        presentSettingsContent(guide)
         panel.makeKeyAndOrderFront(nil)
     }
 
     private func returnToSettings() {
         guard settingsShowing, let settingsView else { return }
         settingsView.sync(prefs)
-        panel.contentView = settingsView
+        presentSettingsContent(settingsView)
         panel.makeKeyAndOrderFront(nil)
     }
 
@@ -726,7 +747,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         }
         host.layoutSubtreeIfNeeded()
         panel.level = .floating
-        let size = panel.frame.size
+        let size = NSSize(width: prefs.dimensions.width, height: prefs.dimensions.height + qtStatusArrowHeight)
         let buttonFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
         var target = panel.frame
         if let screen = buttonWindow.screen ?? NSScreen.main {

@@ -384,11 +384,13 @@ final class StatusPopupArrowView: NSView {
 /// 从菜单栏图标弹出的待办窗口：上方留出箭头区域，里面再放原来的 420×540 RootView。
 final class StatusPopupHostView: NSView {
     let rootView: RootView
+    private(set) var hostedView: NSView
     private let arrow = StatusPopupArrowView()
     override var isFlipped: Bool { true }
     override init(frame: NSRect) { fatalError("use init(root:)") }
     init(root: RootView) {
         self.rootView = root
+        self.hostedView = root
         let content = root.prefs.dimensions
         super.init(frame: NSRect(x: 0, y: 0, width: content.width, height: content.height + qtStatusArrowHeight))
         wantsLayer = true
@@ -403,8 +405,19 @@ final class StatusPopupHostView: NSView {
         super.layout()
         layoutPopup()
     }
+
+    /// 弹窗模式下从待办切到设置 / 部署指南时，继续用同一个带箭头的 host 承载内容。
+    func setContent(_ view: NSView) {
+        guard view !== hostedView else { return }
+        hostedView.removeFromSuperview()
+        hostedView = view
+        addSubview(view, positioned: .below, relativeTo: arrow)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
     private func layoutPopup() {
-        rootView.frame = NSRect(x: 0, y: qtStatusArrowHeight, width: bounds.width, height: max(0, bounds.height - qtStatusArrowHeight))
+        hostedView.frame = NSRect(x: 0, y: qtStatusArrowHeight, width: bounds.width, height: max(0, bounds.height - qtStatusArrowHeight))
         let aw: CGFloat = 42
         arrow.frame = NSRect(x: (bounds.width - aw) / 2, y: 0, width: aw, height: qtStatusArrowHeight + 6)
     }
