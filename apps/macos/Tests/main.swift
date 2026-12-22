@@ -39,6 +39,8 @@ let host = NSPanel(contentRect: NSRect(x: 0,y: 0,width: 420,height: 540), styleM
 host.contentView = options
 snapshot(options, "settings")
 let tabs = options.subviews.compactMap { $0 as? NSSegmentedControl }.first!
+let checkUpdateButton = walkViews(options).compactMap { $0 as? NSButton }.first { $0.title == "检查更新…" }
+precondition(checkUpdateButton != nil)
 for page in [1, 2] {
     tabs.selectedSegment = page
     precondition(tabs.sendAction(tabs.action!, to: tabs.target))

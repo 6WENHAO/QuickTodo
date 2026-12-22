@@ -577,7 +577,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             let v = SettingsView(prefs: prefs,
                                  onChange: { [weak self] in self?.applyPreferences($0) },
                                  onClose: { [weak self] in self?.closeSettings() },
-                                 onShowGuide: { [weak self] in self?.showServerGuide() })
+                                 onShowGuide: { [weak self] in self?.showServerGuide() },
+                                 onCheckUpdate: { [weak self] in self?.checkForUpdates(manual: true) })
             settingsView = v
         }
         if settingsShowing {

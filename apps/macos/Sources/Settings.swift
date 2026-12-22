@@ -21,6 +21,8 @@ final class SettingsView: NSView {
     private let closeButton = NSButton(title: "返回", target: nil, action: nil)
     private let onClose: (() -> Void)?
     private let onShowGuide: (() -> Void)?
+    private let onCheckUpdate: (() -> Void)?
+    private let updateButton = NSButton(title: "检查更新…", target: nil, action: nil)
     private var cards: [NSView] = []
     private var headers: [NSTextField] = []
     private var notes: [NSTextField] = []
@@ -30,11 +32,12 @@ final class SettingsView: NSView {
     override var isFlipped: Bool { true }
 
     init(prefs: Prefs, onChange: @escaping (Prefs) -> Void,
-         onClose: (() -> Void)? = nil, onShowGuide: (() -> Void)? = nil) {
+         onClose: (() -> Void)? = nil, onShowGuide: (() -> Void)? = nil, onCheckUpdate: (() -> Void)? = nil) {
         self.prefs = prefs
         self.onChange = onChange
         self.onClose = onClose
         self.onShowGuide = onShowGuide
+        self.onCheckUpdate = onCheckUpdate
         super.init(frame: NSRect(x: 0, y: 0, width: 420, height: 540))
         wantsLayer = true
         layer?.cornerRadius = 19
@@ -64,8 +67,15 @@ final class SettingsView: NSView {
         makeSyncPage()
         changePage()
 
-        let hint = label("更改会自动保存 · v" + AppVersion.current, in: self, x: 22, y: 497, width: 220, size: 12)
+        let hint = label("v" + AppVersion.current + " · 自动保存", in: self, x: 22, y: 497, width: 110, size: 12)
         notes.append(hint)
+        updateButton.bezelStyle = .rounded
+        updateButton.controlSize = .small
+        updateButton.font = .systemFont(ofSize: 12)
+        updateButton.frame = NSRect(x: 143, y: 492, width: 100, height: 32)
+        updateButton.target = self
+        updateButton.action = #selector(checkUpdateTapped)
+        addSubview(updateButton)
         reset.frame = NSRect(x: 280, y: 492, width: 124, height: 32)
         reset.bezelStyle = .rounded
         reset.target = self
@@ -176,6 +186,8 @@ final class SettingsView: NSView {
     @objc private func showGuideTapped() {
         if let onShowGuide { onShowGuide() } else { ServerGuide.show() }
     }
+
+    @objc private func checkUpdateTapped() { onCheckUpdate?() }
 
     @objc private func closeSettingsTapped() { onClose?() }
 
@@ -304,5 +316,6 @@ final class SettingsView: NSView {
         date.textColor = value.tint
         date.isHidden = !value.showDates
         updateSyncStatus()
+        updateButton.contentTintColor = value.tint
     }
 }
