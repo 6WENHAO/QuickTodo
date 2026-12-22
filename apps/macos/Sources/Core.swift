@@ -647,8 +647,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             panel.orderFront(nil)
             root.refreshHoverState()
         } else {
-            // 关闭浮窗时，设置是从图标弹窗里打开的：返回应重新弹出待办页面，而不是把整个窗口隐去。
-            toggleStatusPopup()
+            // 关闭浮窗时，设置是从图标弹窗里打开的：回到待办页面，但不要重新播放打开动画。
+            toggleStatusPopup(animated: false)
         }
     }
 
@@ -722,7 +722,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     }
 
     /// 关闭浮窗后，点击菜单栏图标从其下方弹出完整待办窗口。
-    @objc func toggleStatusPopup() {
+    @objc func toggleStatusPopup() { toggleStatusPopup(animated: true) }
+
+    func toggleStatusPopup(animated: Bool) {
         guard !prefs.floatingWindow else { return }
         if settingsShowing {
             // 设置页显示时点菜单栏图标：先真正退出设置状态，再打开待办弹窗。
@@ -765,7 +767,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 1
-        if reduce {
+        if reduce || !animated {
             host.resetScaleAnimation()
             panel.makeKeyAndOrderFront(nil)
         } else {
