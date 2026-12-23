@@ -396,7 +396,7 @@ public sealed class Controller
                 foreach (var tag in names)
                 {
                     var list = sorted.Where(t => t.Tags.Contains(tag)).ToList();
-                    if (list.Count > 0) specs.Add(new SectionSpec { Title = "＃" + tag, Items = list });
+                    if (list.Count > 0) specs.Add(new SectionSpec { Title = "＃" + tag, Items = list, Tag = tag });
                 }
                 var untagged = sorted.Where(t => t.Tags.Count == 0).ToList();
                 if (untagged.Count > 0) specs.Add(new SectionSpec { Title = "未分类", Items = untagged });
@@ -638,6 +638,26 @@ public sealed class Controller
         }
     }
 
+    public async Task ShareTag(string tag)
+    {
+        var items = CurrentSpecs.FirstOrDefault(s => s.Tag == tag)?.Items ?? new List<TodoItem>();
+        if (items.Count == 0)
+        {
+            await Dialogs.Message(Window, "无法分享标签", "这个标签下没有未完成的待办。", "好");
+            return;
+        }
+        try
+        {
+            var link = await Sync.CreateTagShareLinkAsync(tag, items);
+            try { await ((TopLevel)Window).Clipboard!.SetTextAsync(link); } catch { }
+            await Dialogs.Message(Window, "标签 #" + tag + " 的分享链接已复制", "共 " + items.Count + " 条待办 · 7 天内有效：\n" + link, "打开链接", "好");
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.Message(Window, "无法生成标签分享", ex.Message, "好");
+        }
+    }
+
     // ---------- 设置 / 更新 ----------
 
     public void OpenSettings()
@@ -782,22 +802,26 @@ public sealed class Controller
         }
         try
         {
-            var item = await Sync.ImportShareLinkAsync(link);
-            Store.Add(item);
+            var result = await Sync.ImportShareLinkAsync(link);
+            foreach (var item in result.Items) Store.Add(item);
             Store.ApplyTagRules(P.TagRules);
-            if (item.Done)
-            {
-                if (Axis != ViewAxis.Completed) ChangeView((int)ViewAxis.Completed);
-                else Rebuild();
-            }
-            else
+            var anyActive = result.Items.Any(i => !i.Done);
+            if (anyActive)
             {
                 if (Axis == ViewAxis.Completed || Axis == ViewAxis.Archived) ChangeView((int)ViewAxis.Deadline);
                 else Rebuild();
             }
+            else
+            {
+                if (Axis != ViewAxis.Completed) ChangeView((int)ViewAxis.Completed);
+                else Rebuild();
+            }
             Window.Show();
             if (!P.FloatingWindow && !_popupActive) ShowPopup();
-            await Dialogs.Message(Window, "已导入待办", "“" + item.Title + "”已添加到 QuickTodo。", "好");
+            if (result.Tag is not null)
+                await Dialogs.Message(Window, "已导入标签 #" + result.Tag, "共 " + result.Items.Count + " 条待办已添加到 QuickTodo。", "好");
+            else if (result.Items.Count > 0)
+                await Dialogs.Message(Window, "已导入待办", "“" + result.Items[0].Title + "”已添加到 QuickTodo。", "好");
         }
         catch (Exception ex)
         {

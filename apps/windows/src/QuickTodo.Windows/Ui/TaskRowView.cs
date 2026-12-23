@@ -325,4 +325,5 @@ public sealed class SectionSpec
     public required List<TodoItem> Items { get; init; }
     public bool Collapsed { get; init; }
     public bool Toggleable { get; init; }
+    public string? Tag { get; init; }
 }

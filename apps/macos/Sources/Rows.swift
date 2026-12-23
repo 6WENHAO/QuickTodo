@@ -242,9 +242,15 @@ final class SectionHeaderLabel: NSTextField {
     override func mouseDown(with event: NSEvent) { onClick?() }
 }
 
+final class SectionShareButton: NSButton {
+    var onClick: (() -> Void)?
+    override func mouseDown(with event: NSEvent) { onClick?() }
+}
+
 final class SectionDoc: NSView {
     private struct Section {
         let header: NSTextField
+        let shareButton: NSButton?
         let rows: [RowView]
         let details: [ProgressDetailView?]
         let ids: [UUID]
@@ -273,6 +279,7 @@ final class SectionDoc: NSView {
         var hasVisibleRow = false
         for section in sections {
             section.header.isHidden = !show
+            section.shareButton?.isHidden = !show || section.collapsed
             for (index, row) in section.rows.enumerated() {
                 let visible = (show || collapsedIds.contains(section.ids[index])) && !section.collapsed
                 row.showDetails(show)
@@ -293,7 +300,8 @@ final class SectionDoc: NSView {
                      toggleStepAction: Selector, addStepAction: Selector, deleteStepAction: Selector,
                      collapsedIds: Set<UUID> = [],
                      collapsedSections: Set<String> = [],
-                     onToggleSection: ((String) -> Void)? = nil) {
+                     onToggleSection: ((String) -> Void)? = nil,
+                     onShareTag: ((String) -> Void)? = nil) {
         self.collapsedIds = collapsedIds
         self.collapsedSectionTitles = collapsedSections
         for view in subviews where view !== emptyLabel { view.removeFromSuperview() }
@@ -319,6 +327,19 @@ final class SectionDoc: NSView {
                 header = NSTextField(labelWithAttributedString: heading)
             }
             addSubview(header)
+            var shareButton: NSButton? = nil
+            if let onShareTag, title.hasPrefix("＃") {
+                let tag = String(title.dropFirst())
+                let b = SectionShareButton(title: "分享", target: nil, action: nil)
+                b.isBordered = false
+                b.font = .systemFont(ofSize: 10.5, weight: .medium)
+                b.contentTintColor = prefs.tint
+                b.toolTip = "分享整个标签 #\(tag)"
+                b.setAccessibilityLabel("分享标签 #\(tag)")
+                b.onClick = { onShareTag(tag) }
+                addSubview(b)
+                shareButton = b
+            }
             let rows = items.map { item in
                 let row = RowView(item: item, highlighted: item.id == editingId, prefs: prefs, target: target,
                                   toggleAction: toggleAction, menuAction: menuAction,
@@ -335,7 +356,7 @@ final class SectionDoc: NSView {
                 addSubview(detail)
                 return detail
             }
-            return Section(header: header, rows: rows, details: details, ids: items.map { $0.id }, collapsed: collapsed)
+            return Section(header: header, shareButton: shareButton, rows: rows, details: details, ids: items.map { $0.id }, collapsed: collapsed)
         }
         showDetails(showsDetails)
     }
@@ -374,8 +395,10 @@ final class SectionDoc: NSView {
         var y: CGFloat = 2
         for section in sections {
             if showsDetails {
+                let shareSpace: CGFloat = section.shareButton == nil ? 0 : 44
                 if place {
-                    section.header.frame = NSRect(x: 10, y: y + (headingHeight - 17) / 2, width: rowWidth, height: 17)
+                    section.header.frame = NSRect(x: 10, y: y + (headingHeight - 17) / 2, width: rowWidth - shareSpace, height: 17)
+                    section.shareButton?.frame = NSRect(x: rowWidth - 38, y: y + (headingHeight - 20) / 2, width: 38, height: 20)
                 }
                 y += headingHeight
             }

@@ -287,6 +287,21 @@ public sealed class RootView : Panel
         panel.Children.Add(new TextBlock { Text = "   " + spec.Items.Count, FontSize = 11, FontWeight = FontWeight.Medium, Foreground = Pal.B(muted) });
         var grid = new Grid { Height = headH };
         grid.Children.Add(panel);
+        if (!spec.Toggleable && spec.Tag is not null)
+        {
+            var share = new Border
+            {
+                Child = new TextBlock { Text = "分享", FontSize = 10.5, Foreground = Pal.B(muted) },
+                BorderBrush = Pal.B(muted), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(7, 1), HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+                Cursor = new Cursor(StandardCursorType.Hand), Background = Brushes.Transparent,
+            };
+            ToolTip.SetTip(share, "分享整个标签 #" + spec.Tag);
+            var tag = spec.Tag;
+            share.PointerPressed += (_, e) => { e.Handled = true; _ = _c.ShareTag(tag); };
+            grid.Children.Add(share);
+        }
         if (spec.Toggleable)
         {
             grid.Cursor = new Cursor(StandardCursorType.Hand);

@@ -182,6 +182,12 @@ public sealed class SyncService
         public ShareError(string message) : base(message) { }
     }
 
+    public sealed class ShareImportResult
+    {
+        public List<TodoItem> Items { get; init; } = new();
+        public string? Tag { get; init; }
+    }
+
     private static string ShareDate(double? apple, bool withTime) =>
         QtTime.ToDateTime(apple).ToString(withTime ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd");
 
@@ -238,8 +244,8 @@ public sealed class SyncService
         return null;
     }
 
-    /// <summary>从只读分享链接读取快照，重建为一条新的待办（不覆盖已有任务）。</summary>
-    public async Task<TodoItem> ImportShareLinkAsync(string link)
+    /// <summary>从只读分享链接读取快照，重建为待办（旧格式 1 条；标签分享可多条）。不覆盖已有任务。</summary>
+    public async Task<ShareImportResult> ImportShareLinkAsync(string link)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var uri)) throw new ShareError("分享链接无效");
         var path = uri.AbsolutePath;
@@ -265,29 +271,69 @@ public sealed class SyncService
             if (!resp.IsSuccessStatusCode)
                 throw new ShareError(TryErrorMessage(body) ?? ("分享链接已失效（" + (int)resp.StatusCode + "）"));
             var answer = JsonSerializer.Deserialize<ShareImportAnswer>(body, JsonOpts.Camel);
-            if (answer?.Task is null) throw new ShareError("分享内容无法识别");
-            var snap = answer.Task;
-            var imp = snap.Importance == "高" ? 0 : snap.Importance == "低" ? 2 : 1;
-            double? deadline = null;
-            if (!string.IsNullOrWhiteSpace(snap.Deadline) &&
-                DateTime.TryParseExact(snap.Deadline, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var dl))
-                deadline = QtTime.FromDateTime(dl.Date);
-            double? completed = null;
-            if (snap.Done && !string.IsNullOrWhiteSpace(snap.CompletedAt) &&
-                DateTime.TryParseExact(snap.CompletedAt, "yyyy-MM-dd HH:mm", null, System.Globalization.DateTimeStyles.None, out var cp))
-                completed = QtTime.FromDateTime(cp);
-            var item = new TodoItem
+            var snaps = new List<ShareSnapshot>();
+            string? tag = null;
+            if (answer?.Kind == "tag")
             {
-                Title = snap.Title,
-                Deadline = deadline,
-                Importance = imp,
-                Done = snap.Done,
-                CompletedAt = completed,
-                Tags = snap.Tags?.ToList() ?? new List<string>(),
-                Progress = (snap.Progress ?? new List<ShareStep>())
-                    .Select(s => new ProgressStep { Title = s.Title, Done = s.Done }).ToList(),
-            };
-            return item;
+                tag = answer.Tag;
+                if (answer.Tasks is not null) snaps.AddRange(answer.Tasks);
+            }
+            else if (answer?.Task is not null)
+            {
+                snaps.Add(answer.Task);
+            }
+            if (answer is null || snaps.Count == 0) throw new ShareError("分享内容无法识别");
+            return new ShareImportResult { Items = snaps.Select(TodoItemFromSnapshot).ToList(), Tag = tag };
+        }
+        catch (ShareError) { throw; }
+        catch (Exception ex) { throw new ShareError("无法连接服务器：" + ex.Message); }
+    }
+
+    private static TodoItem TodoItemFromSnapshot(ShareSnapshot snap)
+    {
+        var imp = snap.Importance == "高" ? 0 : snap.Importance == "低" ? 2 : 1;
+        double? deadline = null;
+        if (!string.IsNullOrWhiteSpace(snap.Deadline) &&
+            DateTime.TryParseExact(snap.Deadline, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var dl))
+            deadline = QtTime.FromDateTime(dl.Date);
+        double? completed = null;
+        if (snap.Done && !string.IsNullOrWhiteSpace(snap.CompletedAt) &&
+            DateTime.TryParseExact(snap.CompletedAt, "yyyy-MM-dd HH:mm", null, System.Globalization.DateTimeStyles.None, out var cp))
+            completed = QtTime.FromDateTime(cp);
+        return new TodoItem
+        {
+            Title = snap.Title,
+            Deadline = deadline,
+            Importance = imp,
+            Done = snap.Done,
+            CompletedAt = completed,
+            Tags = snap.Tags?.ToList() ?? new List<string>(),
+            Progress = (snap.Progress ?? new List<ShareStep>())
+                .Select(s => new ProgressStep { Title = s.Title, Done = s.Done }).ToList(),
+        };
+    }
+
+    /// <summary>生成整个标签的只读分享链接：发送该标签下的任务快照，不含同步用户名；7 天后失效。</summary>
+    public async Task<string> CreateTagShareLinkAsync(string tag, IReadOnlyList<TodoItem> items)
+    {
+        var baseUrl = _syncUrl.Trim().TrimEnd('/');
+        if (baseUrl.EndsWith("/api/sync", StringComparison.Ordinal)) baseUrl = baseUrl[..^"/api/sync".Length];
+        if (baseUrl.Length == 0) throw new ShareError("请先在设置里填写同步服务端地址");
+        if (items.Count == 0) throw new ShareError("该标签下没有可分享的未完成待办");
+        if (!Uri.TryCreate(baseUrl + "/api/share", UriKind.Absolute, out var url)) throw new ShareError("服务端地址无效");
+        try
+        {
+            var payload = JsonSerializer.Serialize(new TagSharePayload
+            {
+                Tag = tag, Tasks = items.Select(SnapshotOf).ToList(), ExpiresInDays = 7,
+            }, JsonOpts.Camel);
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await Http.PostAsync(url, content);
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+                throw new ShareError(TryErrorMessage(body) ?? ("服务端返回 " + (int)resp.StatusCode));
+            var answer = JsonSerializer.Deserialize<ShareAnswer>(body, JsonOpts.Camel) ?? throw new ShareError("服务器返回内容无法识别");
+            return baseUrl + (answer.Path ?? ("/share/" + answer.Token));
         }
         catch (ShareError) { throw; }
         catch (Exception ex) { throw new ShareError("无法连接服务器：" + ex.Message); }
@@ -344,6 +390,14 @@ public sealed class SyncService
         public int ExpiresInDays { get; set; } = 7;
     }
 
+    private sealed class TagSharePayload
+    {
+        public string Kind { get; set; } = "tag";
+        public string Tag { get; set; } = "";
+        public List<ShareSnapshot> Tasks { get; set; } = new();
+        public int ExpiresInDays { get; set; } = 7;
+    }
+
     private sealed class ShareAnswer
     {
         public string Token { get; set; } = "";
@@ -353,7 +407,10 @@ public sealed class SyncService
 
     private sealed class ShareImportAnswer
     {
+        public string? Kind { get; set; }
         public ShareSnapshot? Task { get; set; }
+        public string? Tag { get; set; }
+        public List<ShareSnapshot>? Tasks { get; set; }
         public long? ExpiresAt { get; set; }
     }
 }

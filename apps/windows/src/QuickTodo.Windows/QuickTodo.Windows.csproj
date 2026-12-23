@@ -9,10 +9,10 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AssemblyName>QuickTodo</AssemblyName>
     <RootNamespace>QuickTodo.Windows</RootNamespace>
-    <!-- 与 mac 版 1.4.0 对齐 -->
-    <Version>1.4.3</Version>
-    <FileVersion>1.4.3.0</FileVersion>
-    <AssemblyVersion>1.4.3.0</AssemblyVersion>
+    <!-- 与 mac 版 1.5.0 对齐 -->
+    <Version>1.5.0</Version>
+    <FileVersion>1.5.0.0</FileVersion>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
     <Product>QuickTodo 快速待办</Product>
     <ApplicationIcon>Resources\AppIcon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

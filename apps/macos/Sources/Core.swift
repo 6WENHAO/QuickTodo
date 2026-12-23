@@ -394,19 +394,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         SyncManager.shared.importShareLink(link) { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let item):
-                Store.shared.add(item)
+            case .success(let payload):
+                for item in payload.items { Store.shared.add(item) }
                 Store.shared.applyTagRules(self.prefs.tagRules)
-                if item.done {
-                    if viewAxis != .completed { root.viewSeg.selectedSegment = 3; viewChanged(root.viewSeg) }
+                let hasActive = payload.items.contains { !$0.done }
+                if hasActive {
+                    if viewAxis == .completed || viewAxis == .archived { root.viewSeg.selectedSegment = 0; viewChanged(root.viewSeg) }
                     else { rebuild() }
                 } else {
-                    if viewAxis == .completed || viewAxis == .archived { root.viewSeg.selectedSegment = 0; viewChanged(root.viewSeg) }
+                    if viewAxis != .completed { root.viewSeg.selectedSegment = 3; viewChanged(root.viewSeg) }
                     else { rebuild() }
                 }
                 if prefs.floatingWindow { if !panel.isVisible { panel.orderFront(nil) }; root.refreshHoverState() }
                 else if !statusPopupActive { toggleStatusPopup() }
-                showShareAlert(title: "已导入待办", message: "“" + item.title + "”已添加到 QuickTodo。")
+                if let tag = payload.tag {
+                    showShareAlert(title: "已导入标签 #" + tag, message: "共 " + String(payload.items.count) + " 条待办已添加到 QuickTodo。")
+                } else if let item = payload.items.first {
+                    showShareAlert(title: "已导入待办", message: "“" + item.title + "”已添加到 QuickTodo。")
+                }
             case .failure(let error):
                 showShareAlert(title: "导入失败", message: error.message)
             }
@@ -1100,6 +1105,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         }
     }
 
+    private func shareTag(_ tag: String) {
+        let items = AppDelegate.sort(Store.shared.items.filter { !$0.archived && !$0.done && $0.tags.contains(tag) }, mode: .tag)
+        guard !items.isEmpty else {
+            showShareAlert(title: "无法分享标签", message: "这个标签下没有未完成待办。")
+            return
+        }
+        SyncManager.shared.createShareLink(tag: tag, items: items) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let link):
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link, forType: .string)
+                self.showShareAlert(title: "标签 #" + tag + " 的分享链接已复制", message: "共 " + String(items.count) + " 条待办 · 7 天内有效：\n" + link, link: URL(string: link))
+            case .failure(let error):
+                self.showShareAlert(title: "无法生成标签分享", message: error.message)
+            }
+        }
+    }
+
     private func toggleArchiveTask(_ uuid: UUID) {
         if let item = Store.shared.items.first(where: { $0.id == uuid }) {
             if item.archived { Store.shared.unarchive(uuid) } else { Store.shared.archive(uuid) }
@@ -1305,7 +1329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
                              deleteStepAction: #selector(deleteStep(_:)),
                              collapsedIds: recentPendingIds,
                              collapsedSections: collapsedSections,
-                             onToggleSection: viewAxis == .completed ? { [weak self] title in self?.toggleCompletedSection(title) } : nil)
+                             onToggleSection: viewAxis == .completed ? { [weak self] title in self?.toggleCompletedSection(title) } : nil,
+                             onShareTag: viewAxis == .tag ? { [weak self] tag in self?.shareTag(tag) } : nil)
         root.fitPanel()
         root.needsLayout = true
         root.layoutSubtreeIfNeeded()

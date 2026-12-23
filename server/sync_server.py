@@ -636,7 +636,7 @@ class ShareStore:
             except Exception:
                 pass
 
-    def create(self, snapshot, days=7):
+    def create(self, snapshot, days=7, kind="task"):
         days = max(1, min(int(days), 365))
         now = time.time()
         with self.lock:
@@ -650,7 +650,11 @@ class ShareStore:
             p = self.dir / (token + ".json")
             tmp = p.with_name(p.name + ".tmp")
             expires_at = int(now + days * 86400)
-            record = {"token": token, "createdAt": now, "expiresAt": expires_at, "task": snapshot}
+            if kind == "tag":
+                record = {"token": token, "createdAt": now, "expiresAt": expires_at, "kind": "tag",
+                          "tag": snapshot.get("tag", ""), "tasks": snapshot.get("tasks", [])}
+            else:
+                record = {"token": token, "createdAt": now, "expiresAt": expires_at, "kind": "task", "task": snapshot}
             tmp.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, p)
             try: os.chmod(p, 0o600)
@@ -694,10 +698,22 @@ def _share_page(title, body):
             'footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}'
             '.missing{padding:56px 28px;text-align:center}h1{font-size:22px}'
             '@media(max-width:480px){main{margin:18px auto} .card{padding:22px 20px}h1{font-size:22px}}'
+            '.share-summary{color:var(--muted);font-size:13px;margin:0 0 18px}'
+            '.share-task{padding:16px 0;border-bottom:1px solid var(--line)}'
+            '.share-task:last-of-type{border-bottom:0}'
+            '.share-task h2{font-size:17px;line-height:1.45;margin:0 0 7px;color:var(--ink);font-weight:650}'
+            '.share-task .pill{font-size:12px;margin:0 5px 5px 0}'
+            '.share-steps{margin-top:8px}'
+            '.share-steps summary{cursor:pointer;color:var(--tint);font-size:13px;font-weight:600}'
+            '.share-steps ol{margin:6px 0 0;padding:0 0 0 18px;font-size:13px;color:var(--muted)}'
+            '.share-steps li{padding:3px 0;border:0;font-size:13px}'
+            '.share-steps li.done{text-decoration:line-through;color:var(--muted)}'
             '</style></head><body><main><div class="card">' + body + '</div></main></body></html>')
 
 
 def render_share_page(record):
+    if isinstance(record, dict) and record.get("kind") == "tag":
+        return render_tag_share_page(record)
     t = record.get("task", {}) if isinstance(record, dict) else {}
     e = lambda v: html.escape(str(v), quote=True)
     bits = ['<div class="eyebrow">QUICKTODO · 只读分享</div>']
@@ -727,6 +743,58 @@ def render_share_page(record):
     bits.append('<script>(function(){var a=document.getElementById("qt-import");if(a){a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);}})();</script>')
     bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
     return _share_page("QuickTodo · 分享的待办", ''.join(bits))
+
+
+def render_tag_share_page(record):
+    tag = str(record.get("tag", ""))
+    tasks = record.get("tasks") or []
+    if not isinstance(tasks, list): tasks = []
+    e = lambda v: html.escape(str(v), quote=True)
+    bits = ['<div class="eyebrow">QUICKTODO · 标签分享</div>']
+    bits.append('<h1>#' + e(tag) + '</h1>')
+    bits.append('<p class="share-summary">只读快照 · 共 ' + str(len(tasks)) + ' 条待办</p>')
+    for t in tasks:
+        if not isinstance(t, dict): continue
+        bits.append('<article class="share-task">')
+        bits.append('<h2>' + e(t.get("title", "")) + '</h2>')
+        pills = []
+        if t.get("importance"): pills.append('<span class="pill important">' + e(t.get("importance")) + '优先级</span>')
+        if t.get("done"): pills.append('<span class="pill done">已完成</span>')
+        if t.get("deadline"): pills.append('<span class="pill">' + ('已逾期 ' if t.get("deadlineOverdue") else '截止 ') + e(t.get("deadline")) + '</span>')
+        if t.get("completedAt"): pills.append('<span class="pill">完成于 ' + e(t.get("completedAt")) + '</span>')
+        for tg in (t.get("tags") or []):
+            if str(tg) != tag: pills.append('<span class="pill">#' + e(tg) + '</span>')
+        if pills: bits.append('<div>' + ''.join(pills) + '</div>')
+        steps = t.get("progress") or []
+        if isinstance(steps, list) and steps:
+            done = sum(1 for s in steps if isinstance(s, dict) and s.get("done"))
+            pct = round(done * 100 / len(steps)) if steps else 0
+            bits.append('<details class="share-steps"><summary>进度 ' + str(done) + '/' + str(len(steps)) + ' · ' + str(pct) + '%</summary><ol>')
+            for step in steps:
+                if not isinstance(step, dict): continue
+                cl = ' class="done"' if step.get("done") else ''
+                bits.append('<li' + cl + '>' + ('✓ ' if step.get('done') else '○ ') + e(step.get('title', '')) + '</li>')
+            bits.append('</ol></details>')
+        bits.append('</article>')
+    bits.append('<a id="qt-import" class="import" href="#">导入整个标签到 QuickTodo</a>')
+    bits.append('<div class="note">需要安装 QuickTodo 桌面版；点击后会打开 App 并导入这 ' + str(len(tasks)) + ' 条待办。</div>')
+    bits.append('<script>(function(){var a=document.getElementById("qt-import");if(a){a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);}})();</script>')
+    bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
+    return _share_page("QuickTodo · #" + tag + " 的分享", ''.join(bits))
+
+
+def _clean_share_task(task):
+    if not isinstance(task, dict): return None
+    title = task.get("title")
+    if not isinstance(title, str) or not title.strip(): return None
+    return {"title": title, "done": bool(task.get("done")),
+            "importance": str(task.get("importance") or ""),
+            "deadline": str(task["deadline"]) if isinstance(task.get("deadline"), str) else None,
+            "deadlineOverdue": bool(task.get("deadlineOverdue")),
+            "completedAt": str(task["completedAt"]) if isinstance(task.get("completedAt"), str) else None,
+            "tags": [str(t) for t in (task.get("tags") or [])][:50],
+            "progress": [{"title": str(p.get("title", "")), "done": bool(p.get("done"))}
+                         for p in (task.get("progress") or []) if isinstance(p, dict)][:500]}
 
 
 def render_missing_share_page():
@@ -794,7 +862,11 @@ class Handler(BaseHTTPRequestHandler):
             token = urllib.parse.unquote(url.path[len("/api/share/"):])
             record = shares.get(token) if shares is not None else None
             if record is None: return self.send_json(404, {"error": "share not found or expired"})
-            return self.send_json(200, {"ok": True, "task": record.get("task", {}), "expiresAt": int(record.get("expiresAt", 0))})
+            if record.get("kind") == "tag":
+                return self.send_json(200, {"ok": True, "kind": "tag", "tag": record.get("tag", ""),
+                                            "tasks": record.get("tasks", []), "expiresAt": int(record.get("expiresAt", 0))})
+            return self.send_json(200, {"ok": True, "kind": "task", "task": record.get("task", {}),
+                                         "expiresAt": int(record.get("expiresAt", 0))})
         if url.path.startswith("/share/"):
             token = urllib.parse.unquote(url.path[len("/share/"):])
             record = shares.get(token) if shares is not None else None
@@ -857,23 +929,28 @@ class Handler(BaseHTTPRequestHandler):
     def create_share(self):
         try:
             body = self._read_json_body()
-            task = body.get("task") if isinstance(body, dict) else None
-            if not isinstance(task, dict): return self.send_json(400, {"error": "task must be an object"})
-            title = task.get("title")
-            if not isinstance(title, str) or not title.strip(): return self.send_json(400, {"error": "title is required"})
-            days = body.get("expiresInDays", 7) if isinstance(body, dict) else 7
+            if not isinstance(body, dict): return self.send_json(400, {"error": "bad request"})
+            days = body.get("expiresInDays", 7)
             if isinstance(days, bool) or not isinstance(days, int): days = 7
             days = max(1, min(days, 365))
-            clean = {"title": title, "done": bool(task.get("done")),
-                     "importance": str(task.get("importance") or ""),
-                     "deadline": str(task["deadline"]) if isinstance(task.get("deadline"), str) else None,
-                     "deadlineOverdue": bool(task.get("deadlineOverdue")),
-                     "completedAt": str(task["completedAt"]) if isinstance(task.get("completedAt"), str) else None,
-                     "tags": [str(t) for t in (task.get("tags") or [])][:50],
-                     "progress": [{"title": str(p.get("title", "")), "done": bool(p.get("done"))}
-                                  for p in (task.get("progress") or []) if isinstance(p, dict)][:500]}
-            token, expires_at = shares.create(clean, days)
-            self.send_json(200, {"ok": True, "token": token, "path": "/share/" + token,
+            if body.get("kind") == "tag":
+                tag = str(body.get("tag") or "").strip().lstrip("#").strip()
+                raw = body.get("tasks")
+                if not tag or not isinstance(raw, list): return self.send_json(400, {"error": "tag and tasks are required"})
+                tasks = []
+                for t in raw[:500]:
+                    c = _clean_share_task(t)
+                    if c is not None: tasks.append(c)
+                if not tasks: return self.send_json(400, {"error": "tasks must contain at least one valid task"})
+                token, expires_at = shares.create({"tag": tag[:60], "tasks": tasks}, days, kind="tag")
+                return self.send_json(200, {"ok": True, "kind": "tag", "token": token, "path": "/share/" + token,
+                                             "expiresAt": expires_at, "expiresInDays": days, "count": len(tasks)})
+            task = body.get("task")
+            if not isinstance(task, dict): return self.send_json(400, {"error": "task must be an object"})
+            clean = _clean_share_task(task)
+            if clean is None: return self.send_json(400, {"error": "title is required"})
+            token, expires_at = shares.create(clean, days, kind="task")
+            self.send_json(200, {"ok": True, "kind": "task", "token": token, "path": "/share/" + token,
                                  "expiresAt": expires_at, "expiresInDays": days})
         except Exception as e:
             self.send_json(400, {"error": "bad request: %s" % e})

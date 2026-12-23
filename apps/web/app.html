@@ -138,6 +138,8 @@ a:hover{color:var(--green-deep)}
 .group-name{font-size:13px;font-weight:750;letter-spacing:.01em}
 .group-count{font:10.5px var(--mono);background:#e9eee9;color:var(--muted);border-radius:4px;padding:1px 5px}
 .group-rule{height:1px;background:var(--line);flex:1;margin-left:4px}
+.group-share{border:1px solid var(--line);background:transparent;border-radius:5px;color:var(--muted);font-size:10.5px;padding:2px 7px;white-space:nowrap}
+.group-share:hover{color:var(--green);border-color:var(--green);background:var(--surface)}
 .group-chevron{font-family:var(--mono);font-size:14px;color:var(--faint);transition:transform .15s;display:inline-block}
 .group-toggle[aria-expanded="false"] .group-chevron{transform:rotate(-90deg)}
 .group[data-tone="danger"] .group-name{color:var(--red)}
@@ -726,12 +728,12 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       if (unknown.length) groups.push({key:'completed:unknown', label:'未记录完成时间', tasks:unknown, tone:''});
     } else if (state.view === 'tag') {
       if (state.tag) {
-        if (tasks.length) groups.push({key:'tag:'+state.tag, label:'#' + state.tag, tasks:tasks, tone:''});
+        if (tasks.length) groups.push({key:'tag:'+state.tag, label:'#' + state.tag, tasks:tasks, tone:'', tag:state.tag});
       } else {
         var map = {}, tags = [];
         tasks.forEach(function (t) { (t.tags || []).forEach(function (tg) { if (tags.indexOf(tg) < 0) tags.push(tg); (map[tg] = map[tg] || []).push(t); }); });
         tags.sort(function (a, b) { return (map[b].length - map[a].length) || a.localeCompare(b, 'zh-CN'); });
-        tags.forEach(function (tg) { groups.push({key:'tag:'+tg, label:'#' + tg, tasks:map[tg], tone:''}); });
+        tags.forEach(function (tg) { groups.push({key:'tag:'+tg, label:'#' + tg, tasks:map[tg], tone:'', tag:tg}); });
         var untagged = tasks.filter(function (t) { return !t.tags.length; });
         if (untagged.length) groups.push({key:'tag:__none', label:'未分类', tasks:untagged, tone:''});
       }
@@ -823,6 +825,11 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       btn.appendChild(el('span', 'group-name', g.label));
       btn.appendChild(el('span', 'group-count', String(g.tasks.length)));
       head.appendChild(btn); head.appendChild(el('span', 'group-rule'));
+      if (state.view === 'tag' && g.tag) {
+        var shareTag = el('button', 'group-share', '分享'); shareTag.type = 'button'; shareTag.dataset.act = 'share-tag'; shareTag.dataset.tag = g.tag;
+        shareTag.setAttribute('aria-label', '分享标签 #' + g.tag); shareTag.title = '分享整个标签 #' + g.tag;
+        head.appendChild(shareTag);
+      }
       sec.appendChild(head);
       if (!closed) {
         var cards = el('div', 'group-cards');
@@ -1058,16 +1065,19 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   }
   function closeEdit() { if ($('editDialog').open) $('editDialog').close(); }
 
-  function openShare(id) {
-    var t = taskById(id); if (!t) return;
-    state.shareId = id; state.shareSeq++;
+  function showShareDialog(title, summary) {
+    state.shareSeq++;
     var seq = state.shareSeq;
-    $('shareFor').textContent = '「' + (t.title || '无标题') + '」 · 生成后任何人都能查看这份只读快照。';
+    $('shareTitleLabel').textContent = title;
+    $('shareFor').textContent = summary;
     $('shareLoading').hidden = false; $('shareResult').hidden = true; $('shareError').textContent = '';
     if ($('editDialog').open) $('editDialog').close();
     $('shareDialog').showModal();
-    var snap = shareSnapshot(t);
-    fetch('/api/share', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({task:snap, expiresInDays:7})})
+    return seq;
+  }
+  function requestShare(payload, title, summary) {
+    var seq = showShareDialog(title, summary);
+    fetch('/api/share', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)})
       .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(x && x.error ? x.error : '服务器返回 ' + r.status); return x; }); })
       .then(function (data) {
         if (seq !== state.shareSeq) return;
@@ -1078,6 +1088,17 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
         $('shareLoading').hidden = true; $('shareResult').hidden = false;
       })
       .catch(function (err) { if (seq !== state.shareSeq) return; $('shareLoading').hidden = true; $('shareError').textContent = '生成失败：' + (err && err.message ? err.message : '无法连接服务器'); });
+  }
+  function openShare(id) {
+    var t = taskById(id); if (!t) return;
+    state.shareId = id;
+    requestShare({task:shareSnapshot(t), expiresInDays:7}, '分享待办', '「' + (t.title || '无标题') + '」 · 生成后任何人都能查看这份只读快照。');
+  }
+  function openTagShare(tag) {
+    var items = sortForView(state.tasks.filter(function (t) { return !t.done && !t.archived && t.tags.indexOf(tag) >= 0; }), 'tag');
+    if (!items.length) { showToast('这个标签下没有可分享的未完成待办', true); return; }
+    state.shareId = null;
+    requestShare({kind:'tag', tag:tag, tasks:items.map(shareSnapshot), expiresInDays:7}, '分享标签', '#' + tag + ' · 共 ' + items.length + ' 条未完成待办 · 生成后任何人都能查看这份只读快照。');
   }
   function shareSnapshot(t) {
     var d = fromDate(t.deadline);
@@ -1261,6 +1282,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       else if (act === 'share') openShare(id);
       else if (act === 'archive') toggleArchive(id);
       else if (act === 'tag') openTag(b.dataset.tag);
+      else if (act === 'share-tag') openTagShare(b.dataset.tag);
       else if (act === 'step-delete') deleteStep(id, b.dataset.stepId);
     });
     $('list').addEventListener('change', function (e) {
@@ -1360,26 +1382,34 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       var r = await fetch('/api/share/' + encodeURIComponent(m[1]), { cache: 'no-store' });
       var data = await r.json().catch(function () { return null; });
       if (!r.ok) throw new Error((data && data.error) || '分享链接已失效或过期（' + r.status + '）');
-      var snap = data && data.task;
-      if (!snap || !snap.title) throw new Error('分享内容无法识别');
+      var isTag = data && data.kind === 'tag';
+      var snaps = isTag ? (data.tasks || []) : (data.task ? [data.task] : []);
+      snaps = snaps.filter(function (s) { return s && s.title; });
+      if (!snaps.length) throw new Error('分享内容无法识别');
       var impLabels = ['高', '中', '低'];
-      var imp = impLabels.indexOf(snap.importance);
       var now = nowApple();
-      var task = {
-        id: uid(), title: snap.title,
-        deadline: bridgeYmdToApple(snap.deadline),
-        importance: imp >= 0 ? imp : 1,
-        done: !!snap.done, createdAt: now, tags: (snap.tags || []).slice(0, 50),
-        completedAt: snap.done ? bridgeYmdhmToApple(snap.completedAt) : null,
-        progress: (snap.progress || []).map(function (s) { return { id: uid(), title: s.title || '', done: !!s.done }; }),
-        archived: false, archivedAt: null, updatedAt: now
-      };
-      autoTagTask(task);
-      mutate(function (draft) { draft.push(task); });
-      if (task.done) { state.view = 'completed'; state.tag = null; }
-      else if (state.view === 'completed' || state.view === 'archived') { state.view = 'deadline'; state.tag = null; }
+      var tasks = snaps.map(function (snap) {
+        var imp = impLabels.indexOf(snap.importance);
+        var task = {
+          id: uid(), title: snap.title,
+          deadline: bridgeYmdToApple(snap.deadline),
+          importance: imp >= 0 ? imp : 1,
+          done: !!snap.done, createdAt: now, tags: (snap.tags || []).slice(0, 50),
+          completedAt: snap.done ? bridgeYmdhmToApple(snap.completedAt) : null,
+          progress: (snap.progress || []).map(function (s) { return { id: uid(), title: s.title || '', done: !!s.done }; }),
+          archived: false, archivedAt: null, updatedAt: now
+        };
+        if (isTag && data.tag && task.tags.indexOf(data.tag) < 0) task.tags.unshift(data.tag);
+        autoTagTask(task);
+        return task;
+      });
+      mutate(function (draft) { tasks.forEach(function (t) { draft.push(t); }); });
+      var hasActive = tasks.some(function (t) { return !t.done; });
+      if (hasActive) {
+        if (state.view === 'completed' || state.view === 'archived') { state.view = 'deadline'; state.tag = null; }
+      } else if (state.view !== 'completed') { state.view = 'completed'; state.tag = null; }
       render();
-      showToast('已导入「' + task.title + '」');
+      showToast(isTag ? ('已导入标签 #' + data.tag + ' 的 ' + tasks.length + ' 条待办') : ('已导入「' + tasks[0].title + '」'));
     } catch (err) {
       showToast('导入失败：' + (err && err.message ? err.message : '无法连接服务器'), true);
     }
