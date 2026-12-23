@@ -28,6 +28,8 @@ public sealed class RootView : Panel
     private readonly DateBox _deadlinePicker = new();
     private readonly Border _divider = new();
     private readonly Border _clearBtn = new();
+    private readonly Border _inboxBtn = new();
+    private readonly TextBlock _inboxText = new();
     private readonly ScrollViewer _scroll = new();
     private readonly StackPanel _doc = new();
     private readonly TextBlock _empty = new();
@@ -122,6 +124,13 @@ public sealed class RootView : Panel
         _clearBtn.PointerPressed += (_, e) => { if (_clearBtn.IsEnabled) { e.Handled = true; _c.ArchiveDone(); } };
         Children.Add(_clearBtn);
 
+        _inboxText.Text = "收件箱"; _inboxText.FontSize = 11.5; _inboxText.FontWeight = FontWeight.Medium;
+        _inboxBtn.Child = _inboxText;
+        _inboxBtn.Background = Brushes.Transparent; _inboxBtn.Cursor = new Cursor(StandardCursorType.Hand);
+        ToolTip.SetTip(_inboxBtn, "收到的分享");
+        _inboxBtn.PointerPressed += (_, e) => { e.Handled = true; _ = _c.ShowInbox(); };
+        Children.Add(_inboxBtn);
+
         _scroll.Background = Brushes.Transparent;
         _scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -175,6 +184,12 @@ public sealed class RootView : Panel
     public void SetEditingFlag(bool editing) { _editing = editing; }
     public void SetChromeVisible(bool visible) { _chromeVisible = visible; }
 
+    public void SetInboxCount(int count)
+    {
+        _inboxText.Text = count > 0 ? "收件箱 " + count : "收件箱";
+        ToolTip.SetTip(_inboxBtn, count > 0 ? "收件箱 · " + count + " 条待处理" : "收件箱");
+    }
+
     // ---------- 重建整个界面 ----------
 
     public void Refresh()
@@ -192,7 +207,7 @@ public sealed class RootView : Panel
         _count.Text = _c.CountText;
 
         _mark.Opacity = show ? 1 : 0; _heading.IsVisible = show; _count.IsVisible = show;
-        _settingsBtn.IsVisible = show; _pinBtn.IsVisible = show; _composer.IsVisible = show;
+        _settingsBtn.IsVisible = show; _pinBtn.IsVisible = show; _inboxBtn.IsVisible = show; _composer.IsVisible = show;
         _titleField.IsVisible = show; _submit.IsVisible = show; _impSeg.IsVisible = show;
         _divider.IsVisible = show; _viewSeg.IsVisible = show; _clearBtn.IsVisible = show;
         _dlSeg.IsVisible = show && !_editing;
@@ -206,6 +221,7 @@ public sealed class RootView : Panel
         _titleField.Foreground = Pal.B(ink);
         _clearBtn.Opacity = _clearBtn.IsEnabled ? 1 : 0.45;
         ((TextBlock)_clearBtn.Child!).Foreground = Pal.B(muted);
+        _inboxText.Foreground = Pal.B(muted);
 
         _impSeg.SetColors(dark); _dlSeg.SetColors(dark); _viewSeg.SetColors(dark);
         _updating = true;
@@ -347,9 +363,10 @@ public sealed class RootView : Panel
         {
             Place(_mark, 16, 14, 26, 26);
             Place(_heading, 47, 14, 89, 26);
-            Place(_count, 140, 19, Math.Max(0, w - 230), 18);
+            Place(_count, 140, 19, Math.Max(0, w - 280), 18);
             Place(_settingsBtn, w - 45, 12, 32, 30);
             Place(_pinBtn, w - 79, 12, 32, 30);
+            Place(_inboxBtn, w - 135, 17, 50, 24);
             Place(_composer, 13, 53, w - 26, 82);
             Place(_titleField, 25, 65, editing ? w - 105 : w - 78, 23);
             Place(_submit, w - 51, 59, 32, 32);

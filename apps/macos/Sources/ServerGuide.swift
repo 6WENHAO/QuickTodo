@@ -500,7 +500,7 @@ class State:
                     obj = json.loads(p.read_text(encoding="utf-8"))
                     if not isinstance(obj, dict) or not isinstance(obj.get("tasks"), list): continue
                     user = str(obj.get("user") or urllib.parse.unquote(p.stem))
-                    self.users[user] = {"revision": int(obj.get("revision", 0)), "tasks": obj["tasks"], "tagRules": obj.get("tagRules", []) if isinstance(obj.get("tagRules"), list) else [], "tagRulesUpdatedAt": float(obj.get("tagRulesUpdatedAt", 0) or 0)}
+                    self.users[user] = {"revision": int(obj.get("revision", 0)), "tasks": obj["tasks"], "tagRules": obj.get("tagRules", []) if isinstance(obj.get("tagRules"), list) else [], "tagRulesUpdatedAt": float(obj.get("tagRulesUpdatedAt", 0) or 0), "inbox": obj.get("inbox", []) if isinstance(obj.get("inbox"), list) else []}
                 except Exception as e:
                     print("跳过无法读取的用户数据文件", p, e)
         legacy = self.dir.parent / "sync-server.json"
@@ -517,7 +517,7 @@ class State:
         slot = self.users.get(user, {"tasks": [], "revision": 0})
         p = self._user_path(user)
         tmp = p.with_name(p.name + ".tmp")
-        payload = {"user": user, "revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", []), "tagRules": slot.get("tagRules", []), "tagRulesUpdatedAt": float(slot.get("tagRulesUpdatedAt", 0) or 0)}
+        payload = {"user": user, "revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", []), "tagRules": slot.get("tagRules", []), "tagRulesUpdatedAt": float(slot.get("tagRulesUpdatedAt", 0) or 0), "inbox": slot.get("inbox", []) if isinstance(slot.get("inbox"), list) else []}
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, p)
         try: os.chmod(p, 0o600)
@@ -535,7 +535,7 @@ class State:
             migrated = 0
             for user, slot in old_users.items():
                 if not isinstance(slot, dict) or user in self.users: continue
-                self.users[str(user)] = {"revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", []), "tagRules": slot.get("tagRules", []) if isinstance(slot.get("tagRules"), list) else [], "tagRulesUpdatedAt": float(slot.get("tagRulesUpdatedAt", 0) or 0)}
+                self.users[str(user)] = {"revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", []), "tagRules": slot.get("tagRules", []) if isinstance(slot.get("tagRules"), list) else [], "tagRulesUpdatedAt": float(slot.get("tagRulesUpdatedAt", 0) or 0), "inbox": slot.get("inbox", []) if isinstance(slot.get("inbox"), list) else []}
                 self.save_user(str(user))
                 migrated += 1
             dest = legacy.with_name("sync-server.json.migrated")
@@ -583,6 +583,47 @@ class State:
                     slot["tagRulesUpdatedAt"] = float(updated_at or 0)
                     self.save_user(user)
             return list(slot.get("tagRules", [])), float(slot.get("tagRulesUpdatedAt", 0) or 0)
+
+    def get_inbox(self, user):
+        with self.lock:
+            slot = self.users.get(user)
+            if not slot: return []
+            raw = slot.get("inbox", [])
+            if not isinstance(raw, list): raw = []
+            now = time.time()
+            inbox = [x for x in raw if isinstance(x, dict) and float(x.get("expiresAt", 0) or 0) > now]
+            if len(inbox) != len(raw):
+                slot["inbox"] = inbox
+                self.save_user(user)
+            return list(inbox)
+
+    def add_inbox(self, user, item):
+        with self.lock:
+            slot = self.users.setdefault(user, {"tasks": [], "revision": 0, "tagRules": [], "tagRulesUpdatedAt": 0.0})
+            inbox = slot.setdefault("inbox", [])
+            if not isinstance(inbox, list): inbox = []; slot["inbox"] = inbox
+            now = time.time()
+            inbox[:] = [x for x in inbox if isinstance(x, dict) and float(x.get("expiresAt", 0) or 0) > now]
+            for old in inbox:
+                if old.get("token") == item.get("token") and old.get("from") == item.get("from"):
+                    return old, False
+            inbox.append(item)
+            if len(inbox) > 100: del inbox[:len(inbox) - 100]
+            self.save_user(user)
+            return item, True
+
+    def dismiss_inbox(self, user, item_id):
+        with self.lock:
+            slot = self.users.get(user)
+            if not slot: return False
+            inbox = slot.get("inbox", [])
+            if not isinstance(inbox, list): inbox = []
+            kept = [x for x in inbox if not (isinstance(x, dict) and str(x.get("id", "")) == str(item_id))]
+            removed = len(kept) != len(inbox)
+            if removed:
+                slot["inbox"] = kept
+                self.save_user(user)
+            return removed
 
 
 def clean_tag_rules(raw):
@@ -865,6 +906,10 @@ class Handler(BaseHTTPRequestHandler):
             if not user: return self.send_json(400, {"error": "missing user"})
             rules, updated = state.get_tag_rules(user)
             return self.send_json(200, {"tagRules": rules, "updatedAt": updated})
+        if url.path == "/api/inbox":
+            user = urllib.parse.parse_qs(url.query).get("user", [""])[0].strip()
+            if not user: return self.send_json(400, {"error": "missing user"})
+            return self.send_json(200, {"inbox": state.get_inbox(user)})
         if url.path.startswith("/api/share/"):
             token = urllib.parse.unquote(url.path[len("/api/share/"):])
             record = shares.get(token) if shares is not None else None
@@ -962,8 +1007,48 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send_json(400, {"error": "bad request: %s" % e})
 
+    def deliver_share(self):
+        try:
+            body = self._read_json_body()
+            if not isinstance(body, dict): return self.send_json(400, {"error": "bad request"})
+            to = str(body.get("to") or "").strip()[:120]
+            sender = str(body.get("from") or "").strip()[:80]
+            token = str(body.get("token") or "").strip()
+            if not to: return self.send_json(400, {"error": "missing to"})
+            if not token: return self.send_json(400, {"error": "missing token"})
+            if sender and sender == to: return self.send_json(400, {"error": "cannot share with yourself"})
+            record = shares.get(token) if shares is not None else None
+            if record is None: return self.send_json(404, {"error": "share not found or expired"})
+            kind = "tag" if record.get("kind") == "tag" else "task"
+            if kind == "tag":
+                title = ""; tag = str(record.get("tag", ""))[:60]; cnt = len(record.get("tasks", []))
+            else:
+                task = record.get("task") or {}; title = str(task.get("title", ""))[:200]; tag = ""; cnt = 1
+            item = {"id": secrets.token_hex(8), "token": token, "from": sender, "kind": kind,
+                    "title": title, "tag": tag, "count": cnt, "at": time.time(),
+                    "expiresAt": int(record.get("expiresAt", 0))}
+            saved, fresh = state.add_inbox(to, item)
+            return self.send_json(200, {"ok": True, "id": saved.get("id"), "already": not fresh,
+                                         "to": to, "expiresAt": int(saved.get("expiresAt", 0))})
+        except Exception as e:
+            return self.send_json(400, {"error": "bad request: %s" % e})
+
+    def dismiss_inbox_item(self):
+        try:
+            body = self._read_json_body()
+            if not isinstance(body, dict): return self.send_json(400, {"error": "bad request"})
+            user = str(body.get("user") or "").strip()
+            item_id = str(body.get("id") or "").strip()
+            if not user or not item_id: return self.send_json(400, {"error": "missing user or id"})
+            removed = state.dismiss_inbox(user, item_id)
+            return self.send_json(200, {"ok": True, "removed": removed, "inbox": state.get_inbox(user)})
+        except Exception as e:
+            return self.send_json(400, {"error": "bad request: %s" % e})
+
     def do_POST(self):
         route = urllib.parse.urlparse(self.path).path
+        if route == "/api/share/deliver": return self.deliver_share()
+        if route == "/api/inbox/dismiss": return self.dismiss_inbox_item()
         if route == "/api/share": return self.create_share()
         if route == "/api/settings": return self.save_settings()
         if route != "/api/sync":
@@ -1027,6 +1112,8 @@ Mac 客户端每条待办行有分享按钮，点击会生成 7 天有效的只�
 
 标签视图的每个标签分组标题右侧还有「分享」按钮，可把该标签下全部未完成待办打包成同一种 7 天只读链接；分享页的「导入整个标签到 QuickTodo」会一次导入全部待办。POST /api/share 传 {"kind":"tag","tag":"工作","tasks":[...]}。
 
+分享弹窗生成链接后还可以点「发送给好友…」，输入对方的 QuickTodo 用户名（已保存好友可从下拉选择），保存好友后下次直接选。对方下次同步后会在顶栏「收件箱」看到，可直接导入或忽略；好友名单存本机偏好（最多 30 个）。
+
 端点和协议：
   GET  /health          健康检查
   GET  /api/tasks?user=用户名   读取该用户任务
@@ -1035,6 +1122,9 @@ Mac 客户端每条待办行有分享按钮，点击会生成 7 天有效的只�
                         或 {"kind":"tag","tag":"工作","tasks":[...],"expiresInDays":7}（标签分享，GET 返回 kind/tag/tasks）
   GET  /share/<token>   只读分享页（过期或 token 无效返回 404）
   GET  /api/share/<token> 分享快照 JSON，供 macOS 客户端导入
+  POST /api/share/deliver {"from":"alice","to":"bob","token":"..."} → 把分享投递到对方收件箱
+  GET  /api/inbox?user=NAME → {"inbox":[{id,token,from,kind,title,tag,count,at,expiresAt}]}
+  POST /api/inbox/dismiss {"user":"bob","id":"..."} → 移除一条收件箱记录
   GET  /api/update       更新清单 JSON（脚本同目录 update.json）
   GET  /download/<name>  下载 releases/<name> 更新 zip
   每个任务带 updatedAt；同一任务以修改时间较新的版本为准，服务端合并所有设备任务。

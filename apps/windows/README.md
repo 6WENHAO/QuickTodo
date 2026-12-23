@@ -2,7 +2,7 @@
 
 返回 [项目总览](../../README.md)。本目录是 Windows 客户端：**Avalonia 原生 UI**（.NET 9，跨平台渲染，无 WebView）。
 
-> 按 mac 版 1.5.0 的布局、配色、字号与交互逐项移植：同一套 420×540 的待办界面、左上角勾标与剩余计数、
+> 按 mac 版 1.6.0 的布局、配色、字号与交互逐项移植：同一套 420×540 的待办界面、左上角勾标与剩余计数、
 > 圆角输入区（重要程度 / 截止日期分段）、分组列表、展开的进度清单、六种视图、设置 6 个标签页、
 > 悬停收起 / 展开浮窗、菜单栏（Windows 为系统托盘）图标弹窗。不加载网页版工作台。
 
@@ -26,8 +26,8 @@ dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained true
 dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained false -p:DebugType=none -o dist\applist
 ~~~
 
-发布 3 个产物：`QuickTodo-1.5.0-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
-`QuickTodo-1.5.0-win-x64-update.zip`（更新包，只含 app 层 32 个文件，约 10MB）、
+发布 3 个产物：`QuickTodo-1.6.0-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
+`QuickTodo-1.6.0-win-x64-update.zip`（更新包，只含 app 层 32 个文件，约 10MB）、
 `update.json` 里 `windows` / `windowsSha256` / `windowsVersion` / `windowsUpdate` / `windowsUpdateSha256` / `windowsUpdateSize`。
 
 ## Windows 分层更新（1.4.3 起）
@@ -61,6 +61,8 @@ dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained fals
 - **自动标签规则**：设置 → 标签：录入 标签 + 多个匹配词（逗号分隔，不区分大小写）+ 匹配字段（标题/进度步骤）。
   保存后应用到现有待办，之后新增/编辑/加步骤时自动补标签。规则走 `/api/settings` 随用户名同步（updatedAt 后写胜）。
 - **分享**：⋯ → 分享链接 → `POST /api/share`（7 天只读，无用户名）→ 链接写入剪贴板并弹窗；
+  弹窗可「发送给好友…」（已保存好友按钮或输入用户名 + 保存为好友）→ `POST /api/share/deliver`；
+  顶栏「收件箱」可查看收到的分享、导入或忽略。
   分享页「导入到 QuickTodo」→ `quicktodo://import?link=…` → 读 `/api/share/<token>` 重建待办（保留标题、重要程度、
   截止、标签、进度、完成状态）。标签视图的每个标签组标题右侧有「分享」按钮，可把该标签下全部未完成待办打包成
   `{"kind":"tag","tag":"工作","tasks":[…]}` 分享；分享页可一次「导入整个标签到 QuickTodo」。

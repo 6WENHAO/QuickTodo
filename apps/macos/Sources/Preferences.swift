@@ -63,6 +63,7 @@ struct Prefs: Codable, Equatable {
     var floatingWindow = true
     var tagRules: [TagRule] = []
     var tagRulesUpdatedAt: Double = 0
+    var shareFriends: [String] = []
 
     // 待办窗口、图标弹窗与设置页统一为同一尺寸。
     var dimensions: NSSize { NSSize(width: 420, height: 540) }
@@ -93,7 +94,7 @@ struct Prefs: Codable, Equatable {
               let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return Self() }
         let fallback: [String: Any] = ["shrinkOnExit": true, "animateResize": true,
             "syncURL": Prefs.defaultSyncURL, "syncUser": "", "autoSync": true, "syncInterval": 60, "collapsedCount": 5, "floatingWindow": true,
-            "tagRules": [], "tagRulesUpdatedAt": 0.0]
+            "tagRules": [], "tagRulesUpdatedAt": 0.0, "shareFriends": []]
         guard let merged = try? JSONSerialization.data(withJSONObject: saved.merging(fallback) { value, _ in value }),
               let p = try? JSONDecoder().decode(Self.self, from: merged),
               (0...2).contains(p.theme), (0...3).contains(p.accent), (0...2).contains(p.size),
@@ -102,6 +103,13 @@ struct Prefs: Codable, Equatable {
               (1...20).contains(p.collapsedCount) else { return Self() }
         var result = p
         result.tagRules = qtNormalizeTagRules(result.tagRules)
+        var friends: [String] = []
+        for name in result.shareFriends {
+            let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty && !friends.contains(t) { friends.append(t) }
+            if friends.count >= 30 { break }
+        }
+        result.shareFriends = friends
         if result.syncURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             result.syncURL = Self.defaultSyncURL
         }

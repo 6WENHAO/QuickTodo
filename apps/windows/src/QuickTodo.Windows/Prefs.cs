@@ -50,6 +50,7 @@ public sealed class Prefs
     public bool FloatingWindow { get; set; } = true;
     public List<TagRule> TagRules { get; set; } = new();
     public double TagRulesUpdatedAt { get; set; } = 0;
+    public List<string> ShareFriends { get; set; } = new();
     public int ViewAxis { get; set; } = 0;
 
     [JsonIgnore] public static string FilePath => Path.Combine(Store.DataDirectory, "preferences.json");
@@ -64,6 +65,7 @@ public sealed class Prefs
                 if (p is not null && p.IsValid())
                 {
                     p.TagRules = AutoTags.Normalize(p.TagRules ?? new List<TagRule>());
+                    p.ShareFriends = (p.ShareFriends ?? new List<string>()).Select(s => (s ?? "").Trim()).Where(s => s.Length > 0).Distinct().Take(30).ToList();
                     if (string.IsNullOrWhiteSpace(p.SyncURL)) p.SyncURL = DefaultSyncURL;
                     if (p.SyncUser is null) p.SyncUser = string.Empty;
                     return p;

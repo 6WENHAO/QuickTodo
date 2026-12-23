@@ -140,4 +140,84 @@ public static class Dialogs
         dialog.Opened += (_, _) => tagField.Focus();
         return await dialog.ShowDialog<TagRule?>(owner);
     }
+
+    public static async Task<ShareRecipient?> AskShareRecipient(Window owner, IReadOnlyList<string> savedFriends)
+    {
+        var dialog = BaseWindow(owner, "发送给 QuickTodo 用户", 420);
+        var field = new TextBox { Watermark = "对方的 QuickTodo 用户名", FontSize = 14 };
+        var save = new CheckBox { Content = "保存为好友，下次可直接选择", IsChecked = true };
+        var error = new TextBlock { FontSize = 12, Foreground = Brushes.Firebrick, IsVisible = false };
+        var root = new StackPanel { Margin = new Thickness(22, 18, 22, 16), Spacing = 9 };
+        root.Children.Add(new TextBlock { Text = "发送给 QuickTodo 用户", FontSize = 16, FontWeight = FontWeight.SemiBold });
+        root.Children.Add(new TextBlock { Text = "对方下次同步后会在「收件箱」看到这条分享，不需要打开链接。", FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
+        if (savedFriends.Count > 0)
+        {
+            root.Children.Add(new TextBlock { Text = "已保存好友（点击填入）", FontSize = 11, Foreground = Brushes.Gray });
+            var wrap = new WrapPanel();
+            foreach (var name in savedFriends.Take(30))
+            {
+                var pick = new Button { Content = "@" + name, FontSize = 12, Padding = new Thickness(8, 4), Margin = new Thickness(0, 0, 6, 6) };
+                pick.Click += (_, _) => { field.Text = name; field.Focus(); };
+                wrap.Children.Add(pick);
+            }
+            var scroll = new ScrollViewer { MaxHeight = 110, Content = wrap };
+            root.Children.Add(scroll);
+        }
+        root.Children.Add(new TextBlock { Text = "对方的 QuickTodo 用户名", FontSize = 11, Foreground = Brushes.Gray });
+        root.Children.Add(field);
+        root.Children.Add(save);
+        root.Children.Add(error);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "取消", MinWidth = 76 };
+        var send = new Button { Content = "发送", MinWidth = 76 };
+        send.Classes.Add("accent");
+        cancel.Click += (_, _) => dialog.Close(null);
+        send.Click += (_, _) =>
+        {
+            var name = (field.Text ?? string.Empty).Trim().TrimStart('@').Trim();
+            if (name.Length == 0) { error.Text = "请输入对方用户名。"; error.IsVisible = true; return; }
+            dialog.Close(new ShareRecipient(name, save.IsChecked == true));
+        };
+        row.Children.Add(cancel); row.Children.Add(send);
+        root.Children.Add(row);
+        dialog.Content = root;
+        dialog.Opened += (_, _) => field.Focus();
+        return await dialog.ShowDialog<ShareRecipient?>(owner);
+    }
+
+    public static async Task<InboxChoice?> PickInboxItem(Window owner, IReadOnlyList<InboxItem> items)
+    {
+        var dialog = BaseWindow(owner, "收到的分享", 480);
+        var lines = items.Select(InboxLine).ToList();
+        var combo = new ComboBox { ItemsSource = lines, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 34 };
+        var error = new TextBlock { FontSize = 12, Foreground = Brushes.Firebrick, IsVisible = false };
+        var root = new StackPanel { Margin = new Thickness(22, 18, 22, 16), Spacing = 9 };
+        root.Children.Add(new TextBlock { Text = "收到的分享", FontSize = 16, FontWeight = FontWeight.SemiBold });
+        root.Children.Add(new TextBlock { Text = "共 " + items.Count + " 条待处理。选择一条，然后点「导入所选」；「忽略所选」只移除这条收件箱记录。", FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
+        root.Children.Add(combo);
+        root.Children.Add(error);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Content = "关闭", MinWidth = 70 };
+        var ignore = new Button { Content = "忽略所选", MinWidth = 84 };
+        var import = new Button { Content = "导入所选", MinWidth = 84 };
+        import.Classes.Add("accent");
+        close.Click += (_, _) => dialog.Close(null);
+        ignore.Click += (_, _) => dialog.Close(new InboxChoice(combo.SelectedIndex, false));
+        import.Click += (_, _) => dialog.Close(new InboxChoice(combo.SelectedIndex, true));
+        row.Children.Add(close); row.Children.Add(ignore); row.Children.Add(import);
+        root.Children.Add(row);
+        dialog.Content = root;
+        return await dialog.ShowDialog<InboxChoice?>(owner);
+    }
+
+    private static string InboxLine(InboxItem x)
+    {
+        var from = string.IsNullOrWhiteSpace(x.From) ? "好友" : "@" + x.From;
+        return x.Kind == "tag"
+            ? "来自 " + from + " · 标签 #" + x.Tag + " · " + x.Count + " 条"
+            : "来自 " + from + " · " + (string.IsNullOrWhiteSpace(x.Title) ? "一份分享" : x.Title);
+    }
 }
+
+public sealed record ShareRecipient(string Name, bool Save);
+public sealed record InboxChoice(int Index, bool Import);

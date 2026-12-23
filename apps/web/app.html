@@ -238,6 +238,29 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
 .share-urlrow input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:12px var(--mono);background:var(--panel);color:var(--ink)}
 .share-expiry{font-size:12px;color:var(--muted);margin:10px 0 14px}
 .share-preview{font-size:12.5px}
+.share-friend{margin-top:18px;border-top:1px solid var(--line);padding-top:15px}
+.share-friend-title{font-size:13px;font-weight:700;margin:0 0 4px}
+.share-friend .tag-rule-help{margin:0 0 8px}
+.friend-chips{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 9px;min-height:24px}
+.friend-chip{border:1px solid var(--line2);background:var(--panel);color:var(--green);border-radius:999px;padding:3px 9px;font-size:12px}
+.friend-chip:hover{border-color:var(--green);background:var(--green-soft)}
+.friend-empty{font-size:12px;color:var(--faint)}
+.share-friend-row{display:flex;gap:7px}
+.share-friend-row input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-size:13px;background:var(--surface);color:var(--ink);outline:none}
+.share-friend-row input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(0,108,88,.1)}
+.share-friend-save{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);margin-top:8px}
+.share-friend-save input{accent-color:var(--green)}
+.share-friend-msg{font-size:12px;color:var(--muted);min-height:18px;margin:4px 0 0}
+.share-friend-msg.error{color:var(--red)}
+.inbox-rows{display:flex;flex-direction:column;gap:9px}
+.inbox-row{border:1px solid var(--line);border-radius:11px;padding:11px 12px;display:flex;gap:10px;align-items:center}
+.inbox-main{flex:1;min-width:0}
+.inbox-title{font-size:13.5px;font-weight:650;overflow-wrap:anywhere}
+.inbox-meta{font-size:11.5px;color:var(--muted);margin-top:2px}
+.inbox-actions{display:flex;gap:5px;flex:none}
+.inbox-actions .btn{padding:5px 9px;font-size:12px}
+.inbox-empty{font-size:13px;color:var(--muted);padding:16px 0}
+@media(max-width:620px){.share-friend-row{align-items:stretch;flex-direction:column}.inbox-row{align-items:flex-start;flex-direction:column}.inbox-actions{align-self:flex-end}}
 .tag-rule-help{font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 16px}
 .tag-rule-list{border-top:1px solid var(--line);margin:0 0 12px;max-height:360px;overflow:auto}
 .tag-rule-empty{font-size:12.5px;color:var(--faint);padding:22px 0;text-align:center}
@@ -362,6 +385,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
           <button id="clearSearch" class="searchclear" type="button" hidden aria-label="清空搜索">×</button>
           <kbd>/</kbd>
         </div>
+        <button id="inboxBtn" class="btn" type="button" title="收到的分享" aria-label="收件箱">收件箱</button>
         <button id="tagRulesBtn" class="btn" type="button" title="自动标签规则" aria-label="自动标签规则">标签规则</button>
         <button id="refreshBtn" class="btn" type="button" title="从服务器重新读取">刷新</button>
         <button class="btn primary" id="newTaskBtn" type="button" aria-label="新建待办" title="新建待办">＋ <span class="newlabel">新建待办</span></button>
@@ -472,6 +496,18 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       <p class="share-expiry">只读快照，<span id="shareExpires"></span> 自动失效，不包含同步用户名。</p>
       <a class="btn share-preview" id="shareOpen" target="_blank" rel="noopener">在新标签页预览 ↗</a>
     </div>
+    <div id="shareFriendBox" class="share-friend" hidden>
+      <p class="share-friend-title">直接发给 QuickTodo 用户</p>
+      <p class="tag-rule-help">对方下次同步时会在「收件箱」看到这条分享，不需要打开链接。支持单个待办或整个标签。</p>
+      <div id="shareFriendChips" class="friend-chips"></div>
+      <div class="share-friend-row">
+        <input id="shareFriendName" type="text" maxlength="80" placeholder="对方的 QuickTodo 用户名" autocomplete="off" list="shareFriendList" aria-label="收件人的 QuickTodo 用户名">
+        <datalist id="shareFriendList"></datalist>
+        <button id="shareFriendSend" class="btn primary" type="button">发送</button>
+      </div>
+      <label class="share-friend-save"><input id="shareFriendSave" type="checkbox" checked> 保存为好友，下次可直接选择</label>
+      <p id="shareFriendMsg" class="share-friend-msg" aria-live="polite"></p>
+    </div>
     <div class="modal-actions"><button type="button" class="btn" id="shareClose">关闭</button></div>
   </div>
 </dialog>
@@ -490,6 +526,18 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       <button class="btn" id="tagRulesCancel" type="button">取消</button>
       <button class="btn primary" id="tagRulesSave" type="button">保存并应用</button>
     </div>
+  </div>
+</dialog>
+
+<dialog id="inboxDialog" class="modal" aria-labelledby="inboxTitle">
+  <div class="modal-head">
+    <div><p class="eyebrow">INBOX</p><h2 id="inboxTitle">收到的分享</h2></div>
+    <button type="button" class="modal-close" id="inboxCloseTop" aria-label="关闭">×</button>
+  </div>
+  <div class="modal-body">
+    <p class="tag-rule-help">别人直接发给你的分享会出现在这里。点「导入」会把内容加入当前待办；「忽略」只移除这条收件箱记录。</p>
+    <div id="inboxRows" class="inbox-rows"></div>
+    <div class="modal-actions"><button type="button" class="btn" id="inboxClose">关闭</button></div>
   </div>
 </dialog>
 
@@ -528,9 +576,11 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     user: '', tasks: [], view: 'deadline', tag: null, query: '',
     loading: false, saving: false, saveError: null, lastSync: null, writeVersion: 0, loadSeq: 0,
     openSteps: new Set(), closedGroups: new Set(),
-    edit: null, shareId: null, shareSeq: 0, tagRules: [], tagRulesAt: 0, tagDraft: []
+    edit: null, shareId: null, shareSeq: 0, shareToken: '', tagRules: [], tagRulesAt: 0, tagDraft: [],
+    inbox: [], friends: []
   };
   try { var savedView = localStorage.getItem('quicktodo.view'); if (VIEW_MAP[savedView]) state.view = savedView; } catch (e) {}
+  try { var ff = JSON.parse(localStorage.getItem('quicktodo.friends') || '[]'); if (Array.isArray(ff)) state.friends = ff.filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.trim().slice(0, 80); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 30); } catch (e) {}
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -1068,6 +1118,9 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   function showShareDialog(title, summary) {
     state.shareSeq++;
     var seq = state.shareSeq;
+    state.shareToken = '';
+    $('shareFriendBox').hidden = true; $('shareFriendName').value = '';
+    $('shareFriendMsg').textContent = ''; $('shareFriendMsg').className = 'share-friend-msg';
     $('shareTitleLabel').textContent = title;
     $('shareFor').textContent = summary;
     $('shareLoading').hidden = false; $('shareResult').hidden = true; $('shareError').textContent = '';
@@ -1086,6 +1139,8 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
         var ex = new Date(Number(data.expiresAt || 0) * 1000);
         $('shareExpires').textContent = ex.getTime() ? (ex.getMonth()+1) + '月' + ex.getDate() + '日 ' + hm(ex) : '7 天后';
         $('shareLoading').hidden = true; $('shareResult').hidden = false;
+        state.shareToken = data.token || ''; $('shareFriendBox').hidden = !state.shareToken;
+        renderFriendChips();
       })
       .catch(function (err) { if (seq !== state.shareSeq) return; $('shareLoading').hidden = true; $('shareError').textContent = '生成失败：' + (err && err.message ? err.message : '无法连接服务器'); });
   }
@@ -1099,6 +1154,40 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     if (!items.length) { showToast('这个标签下没有可分享的未完成待办', true); return; }
     state.shareId = null;
     requestShare({kind:'tag', tag:tag, tasks:items.map(shareSnapshot), expiresInDays:7}, '分享标签', '#' + tag + ' · 共 ' + items.length + ' 条未完成待办 · 生成后任何人都能查看这份只读快照。');
+  }
+  function renderFriendChips() {
+    var host = $('shareFriendChips'); host.textContent = '';
+    if (!state.friends.length) host.appendChild(el('span', 'friend-empty', '还没有保存的好友'));
+    state.friends.forEach(function (name) {
+      var b = el('button', 'friend-chip', '@' + name); b.type = 'button'; b.dataset.friend = name;
+      b.title = '选为收件人 @' + name; host.appendChild(b);
+    });
+    var dl = $('shareFriendList'); dl.textContent = '';
+    state.friends.forEach(function (name) { var o = document.createElement('option'); o.value = name; dl.appendChild(o); });
+  }
+  function rememberFriend(name) {
+    if (state.friends.indexOf(name) < 0) state.friends.push(name);
+    if (state.friends.length > 30) state.friends = state.friends.slice(-30);
+    try { localStorage.setItem('quicktodo.friends', JSON.stringify(state.friends)); } catch (e) {}
+    renderFriendChips();
+  }
+  async function sendShareToFriend() {
+    var raw = $('shareFriendName').value.trim();
+    while (raw.charAt(0) === '@') raw = raw.slice(1).trim();
+    var msg = $('shareFriendMsg'); msg.className = 'share-friend-msg';
+    if (!state.shareToken) { msg.className += ' error'; msg.textContent = '请等待链接生成后再发送。'; return; }
+    if (!raw) { msg.className += ' error'; msg.textContent = '请输入对方用户名。'; $('shareFriendName').focus(); return; }
+    if (raw === state.user) { msg.className += ' error'; msg.textContent = '不能发送给自己。'; return; }
+    var btn = $('shareFriendSend'); btn.disabled = true; msg.textContent = '正在发送…';
+    try {
+      var r = await fetch('/api/share/deliver', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:state.user, to:raw, token:state.shareToken})});
+      var data = await r.json().catch(function () { return null; });
+      if (!r.ok) throw new Error((data && data.error) || '服务器返回 ' + r.status);
+      if ($('shareFriendSave').checked) rememberFriend(raw);
+      $('shareFriendName').value = raw;
+      msg.textContent = (data && data.already) ? ('@' + raw + ' 的收件箱里已经有这条了。') : ('已发送给 @' + raw + '。对方下次同步后会在「收件箱」看到。');
+    } catch (err) { msg.className = 'share-friend-msg error'; msg.textContent = '发送失败：' + (err && err.message ? err.message : '无法连接服务器'); }
+    finally { btn.disabled = false; }
   }
   function shareSnapshot(t) {
     var d = fromDate(t.deadline);
@@ -1119,6 +1208,52 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   function legacyCopy(v, done) {
     var inp = $('shareUrl'); inp.focus(); inp.select();
     try { document.execCommand('copy'); done(); } catch (e) { showToast('请手动复制链接'); }
+  }
+
+  function fmtInboxTime(ts) { var d = new Date(Number(ts) * 1000); if (!isFinite(d.getTime())) return '—'; return (d.getMonth()+1) + '月' + d.getDate() + '日 ' + hm(d); }
+  function updateInboxBadge() { var b = $('inboxBtn'); var n = state.inbox.length; b.textContent = n ? '收件箱 (' + n + ')' : '收件箱'; b.setAttribute('aria-label', '收件箱，' + n + ' 条待处理'); }
+  async function loadInbox(quiet) {
+    if (!state.user) return;
+    var user = state.user;
+    try {
+      var r = await fetch('/api/inbox?user=' + encodeURIComponent(user), {cache:'no-store'});
+      if (!r.ok) throw new Error('服务器返回 ' + r.status);
+      var data = await r.json();
+      if (state.user !== user) return;
+      state.inbox = Array.isArray(data.inbox) ? data.inbox : [];
+      updateInboxBadge();
+      if ($('inboxDialog').open) renderInbox();
+    } catch (err) { if (!quiet) showToast('收件箱读取失败：' + (err && err.message ? err.message : '无法连接服务器'), true); }
+  }
+  function renderInbox() {
+    var host = $('inboxRows'); host.textContent = '';
+    if (!state.inbox.length) { host.appendChild(el('p', 'inbox-empty', '暂时没有收到分享。别人直接发送后会出现在这里。')); return; }
+    state.inbox.forEach(function (x) {
+      var row = el('div', 'inbox-row'), main = el('div', 'inbox-main');
+      var title = x.kind === 'tag' ? ('标签 #' + (x.tag || '') + ' · ' + (Number(x.count) || 0) + ' 条待办') : (x.title || '一份待办分享');
+      main.appendChild(el('div', 'inbox-title', title));
+      main.appendChild(el('div', 'inbox-meta', (x.from ? '来自 @' + x.from : '来自好友') + ' · ' + fmtInboxTime(x.at) + ' 收到 · ' + fmtInboxTime(x.expiresAt) + ' 到期'));
+      row.appendChild(main);
+      var acts = el('div', 'inbox-actions');
+      var imp = el('button', 'btn primary', '导入'); imp.type = 'button'; imp.dataset.inboxImport = x.id; imp.title = '直接导入到当前待办';
+      var del = el('button', 'btn', '忽略'); del.type = 'button'; del.dataset.inboxDismiss = x.id;
+      acts.appendChild(imp); acts.appendChild(del); row.appendChild(acts); host.appendChild(row);
+    });
+  }
+  async function openInboxDialog() { $('inboxDialog').showModal(); renderInbox(); await loadInbox(true); }
+  async function dismissInboxItem(id) {
+    try {
+      var r = await fetch('/api/inbox/dismiss', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user:state.user, id:id})});
+      var data = await r.json().catch(function () { return null; });
+      if (!r.ok) throw new Error((data && data.error) || '服务器返回 ' + r.status);
+      state.inbox = Array.isArray(data.inbox) ? data.inbox : state.inbox.filter(function (x) { return x.id !== id; });
+      updateInboxBadge(); if ($('inboxDialog').open) renderInbox();
+    } catch (err) { showToast('无法移除收件箱记录：' + (err && err.message ? err.message : '无法连接服务器'), true); }
+  }
+  async function importInboxItem(id) {
+    var x = state.inbox.find(function (y) { return y.id === id; }); if (!x) return;
+    var ok = await importFromShareLink(location.origin + '/share/' + encodeURIComponent(x.token));
+    if (ok) await dismissInboxItem(id);
   }
 
   function rememberUrl(user) {
@@ -1149,6 +1284,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       }
       try { localStorage.setItem('quicktodo.username', user); } catch (e) {}
       rememberUrl(user); showApp(); render(); updateSyncUI(); notifyDesktop();
+      loadInbox(true);
     } catch (err) {
       state.loading = false;
       var m = (err && err.message) ? err.message : '无法连接服务器';
@@ -1164,8 +1300,9 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   function switchUser() {
     state.user = ''; state.tasks = []; state.query = ''; state.tag = null; state.saveError = null; state.lastSync = null;
     state.loadSeq++; state.writeVersion = 0; state.loading = false;
-    state.tagRules = []; state.tagRulesAt = 0; state.tagDraft = [];
+    state.tagRules = []; state.tagRulesAt = 0; state.tagDraft = []; state.inbox = []; state.shareToken = '';
     if ($('tagRulesDialog').open) $('tagRulesDialog').close();
+    if ($('inboxDialog').open) $('inboxDialog').close(); updateInboxBadge();
     try { localStorage.removeItem('quicktodo.username'); } catch (e) {}
     $('searchInput').value = ''; $('clearSearch').hidden = true; $('list').textContent = ''; $('empty').hidden = true;
     showLogin(); notifyDesktop();
@@ -1313,8 +1450,16 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     });
     $('shareClose').addEventListener('click', function () { $('shareDialog').close(); });
     $('shareCloseTop').addEventListener('click', function () { $('shareDialog').close(); });
-    $('shareDialog').addEventListener('close', function () { state.shareSeq++; state.shareId = null; });
+    $('shareDialog').addEventListener('close', function () { state.shareSeq++; state.shareId = null; state.shareToken = ''; });
     $('copyShare').addEventListener('click', copyShareUrl);
+    $('inboxBtn').addEventListener('click', openInboxDialog);
+    $('inboxClose').addEventListener('click', function () { $('inboxDialog').close(); });
+    $('inboxCloseTop').addEventListener('click', function () { $('inboxDialog').close(); });
+    $('inboxDialog').addEventListener('click', function (e) { if (e.target === $('inboxDialog')) $('inboxDialog').close(); });
+    $('inboxRows').addEventListener('click', function (e) { var b = e.target.closest('[data-inbox-import],[data-inbox-dismiss]'); if (!b) return; if (b.dataset.inboxImport) importInboxItem(b.dataset.inboxImport); else dismissInboxItem(b.dataset.inboxDismiss); });
+    $('shareFriendChips').addEventListener('click', function (e) { var b = e.target.closest('[data-friend]'); if (!b) return; $('shareFriendName').value = b.dataset.friend; $('shareFriendName').focus(); });
+    $('shareFriendSend').addEventListener('click', sendShareToFriend);
+    $('shareFriendName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendShareToFriend(); } });
     $('tagRulesBtn').addEventListener('click', openTagRulesDialog);
     $('tagRulesCloseTop').addEventListener('click', function () { $('tagRulesDialog').close(); });
     $('tagRulesCancel').addEventListener('click', function () { $('tagRulesDialog').close(); });
@@ -1341,7 +1486,9 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   if (q0) { $('username').value = q0; loadTasks(q0, false); }
   else { showLogin(); updateSyncUI(); }
   setInterval(function () {
-    if (!state.user || document.hidden || state.loading || state.saving || state.saveError) return;
+    if (!state.user || document.hidden) return;
+    loadInbox(true);
+    if (state.loading || state.saving || state.saveError) return;
     if (document.querySelector('dialog[open]')) return;
     var a = document.activeElement;
     if (a && a.matches && a.matches('input,textarea,select,[contenteditable="true"]')) return;
@@ -1372,11 +1519,11 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   }
   async function importFromShareLink(link) {
     var m = /\/share\/([A-Za-z0-9_-]+)/.exec(String(link || ''));
-    if (!m) { showToast('分享链接无法识别', true); return; }
+    if (!m) { showToast('分享链接无法识别', true); return false; }
     if (!state.user) {
       showLogin(); setLoginError('请先输入用户名，再导入分享');
       showToast('请先输入用户名，再导入分享', true);
-      return;
+      return false;
     }
     try {
       var r = await fetch('/api/share/' + encodeURIComponent(m[1]), { cache: 'no-store' });
@@ -1410,8 +1557,10 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       } else if (state.view !== 'completed') { state.view = 'completed'; state.tag = null; }
       render();
       showToast(isTag ? ('已导入标签 #' + data.tag + ' 的 ' + tasks.length + ' 条待办') : ('已导入「' + tasks[0].title + '」'));
+      return true;
     } catch (err) {
       showToast('导入失败：' + (err && err.message ? err.message : '无法连接服务器'), true);
+      return false;
     }
   }
   window.addEventListener('message', function (e) {

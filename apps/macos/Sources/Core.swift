@@ -355,6 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     private var showPanelItem: NSMenuItem?
     private var didFinishLaunching = false
     private var pendingShareURLs: [URL] = []
+    private var inboxItems: [InboxItem] = []
     private var updateCheckTimer: Timer?
     private var updateProgressAlert: NSAlert?
     private var updateInstallStarted = false
@@ -395,23 +396,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             guard let self else { return }
             switch result {
             case .success(let payload):
-                for item in payload.items { Store.shared.add(item) }
-                Store.shared.applyTagRules(self.prefs.tagRules)
-                let hasActive = payload.items.contains { !$0.done }
-                if hasActive {
-                    if viewAxis == .completed || viewAxis == .archived { root.viewSeg.selectedSegment = 0; viewChanged(root.viewSeg) }
-                    else { rebuild() }
-                } else {
-                    if viewAxis != .completed { root.viewSeg.selectedSegment = 3; viewChanged(root.viewSeg) }
-                    else { rebuild() }
-                }
-                if prefs.floatingWindow { if !panel.isVisible { panel.orderFront(nil) }; root.refreshHoverState() }
-                else if !statusPopupActive { toggleStatusPopup() }
-                if let tag = payload.tag {
-                    showShareAlert(title: "已导入标签 #" + tag, message: "共 " + String(payload.items.count) + " 条待办已添加到 QuickTodo。")
-                } else if let item = payload.items.first {
-                    showShareAlert(title: "已导入待办", message: "“" + item.title + "”已添加到 QuickTodo。")
-                }
+                self.applyImportedShare(payload)
+                let msg = self.importedShareMessage(payload)
+                self.showShareAlert(title: msg.title, message: msg.message)
             case .failure(let error):
                 showShareAlert(title: "导入失败", message: error.message)
             }
@@ -510,6 +497,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
                 SyncManager.shared.pushTagRules(self.prefs.tagRules, updatedAt: self.prefs.tagRulesUpdatedAt)
             }
         }
+        SyncManager.shared.onRemoteInbox = { [weak self] items in
+            guard let self else { return }
+            self.inboxItems = items
+            self.updateInboxBadge()
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.hideStatusPopup(animated: true)
         }
@@ -559,6 +551,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         root.settingsBtn.action = #selector(showSettings)
         root.pinBtn.target = self
         root.pinBtn.action = #selector(toggleTop)
+        root.inboxBtn.target = self
+        root.inboxBtn.action = #selector(showInbox)
         root.viewSeg.target = self
         root.viewSeg.action = #selector(viewChanged)
         root.clearBtn.target = self
@@ -1098,7 +1092,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             case .success(let link):
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(link, forType: .string)
-                self.showShareAlert(title: "只读分享链接已复制", message: "7 天内有效：\n" + link, link: URL(string: link))
+                self.showShareSuccess(link: link, summary: "1 条待办")
             case .failure(let error):
                 self.showShareAlert(title: "无法生成分享链接", message: error.message)
             }
@@ -1117,11 +1111,191 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             case .success(let link):
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(link, forType: .string)
-                self.showShareAlert(title: "标签 #" + tag + " 的分享链接已复制", message: "共 " + String(items.count) + " 条待办 · 7 天内有效：\n" + link, link: URL(string: link))
+                self.showShareSuccess(link: link, summary: "标签 #" + tag + " · 共 " + String(items.count) + " 条待办")
             case .failure(let error):
                 self.showShareAlert(title: "无法生成标签分享", message: error.message)
             }
         }
+    }
+
+    private func showShareSuccess(link: String, summary: String) {
+        let alert = NSAlert()
+        alert.messageText = "只读分享链接已复制"
+        alert.informativeText = summary + " · 7 天内有效：\n" + link + "\n\n也可以直接发送给 QuickTodo 好友，对方在「收件箱」里就能收到。"
+        alert.addButton(withTitle: "发送给好友…")
+        alert.addButton(withTitle: "打开链接")
+        alert.addButton(withTitle: "好")
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self else { return }
+            if response == .alertFirstButtonReturn { self.promptDirectShare(link: link, summary: summary) }
+            else if response == .alertSecondButtonReturn, let url = URL(string: link) { NSWorkspace.shared.open(url) }
+        }
+        if let panel, panel.isVisible { alert.beginSheetModal(for: panel, completionHandler: handle) }
+        else { handle(alert.runModal()) }
+    }
+
+    private func promptDirectShare(link: String, summary: String) {
+        guard let comps = URLComponents(string: link),
+              let token = comps.path.components(separatedBy: "/").last, !token.isEmpty else {
+            showShareAlert(title: "无法发送", message: "分享链接格式无法识别。"); return
+        }
+        let alert = NSAlert()
+        alert.messageText = "发送给 QuickTodo 用户"
+        alert.informativeText = "选择已保存好友，或输入对方的 QuickTodo 用户名。对方下次同步后会在「收件箱」看到这条分享（" + summary + "）。"
+        alert.addButton(withTitle: "发送")
+        alert.addButton(withTitle: "取消")
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 84))
+        let combo = NSComboBox(frame: NSRect(x: 0, y: 48, width: 360, height: 26))
+        combo.addItems(withObjectValues: prefs.shareFriends)
+        combo.placeholderString = "对方的 QuickTodo 用户名"
+        let save = NSButton(checkboxWithTitle: "保存为好友，下次可直接选择", target: nil, action: nil)
+        save.state = .on
+        save.frame = NSRect(x: 0, y: 10, width: 300, height: 20)
+        box.addSubview(combo); box.addSubview(save)
+        alert.accessoryView = box
+        alert.window.initialFirstResponder = combo
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() != .alertFirstButtonReturn { return }
+        var name = combo.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.hasPrefix("@") { name = String(name.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if name.isEmpty { showShareAlert(title: "无法发送", message: "请输入对方用户名。"); return }
+        if name == prefs.syncUser.trimmingCharacters(in: .whitespacesAndNewlines) { showShareAlert(title: "无法发送", message: "不能发给自己。"); return }
+        let keep = save.state == .on
+        SyncManager.shared.deliverShare(token: token, to: name) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let already):
+                if keep { self.rememberShareFriend(name) }
+                self.showShareAlert(title: "已发送给 @" + name, message: already ? "对方的收件箱里已经有这条分享了。" : "对方下次同步后会在「收件箱」看到这条分享。")
+            case .failure(let error):
+                self.showShareAlert(title: "发送失败", message: error.message)
+            }
+        }
+    }
+
+    private func rememberShareFriend(_ raw: String) {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if !prefs.shareFriends.contains(name) { prefs.shareFriends.append(name) }
+        if prefs.shareFriends.count > 30 { prefs.shareFriends = Array(prefs.shareFriends.suffix(30)) }
+        prefs.save()
+    }
+
+    private func updateInboxBadge() {
+        guard let root else { return }
+        let n = inboxItems.count
+        root.inboxBtn.title = n > 0 ? "收件箱 " + String(n) : "收件箱"
+        root.inboxBtn.toolTip = n > 0 ? "收件箱 · " + String(n) + " 条待处理" : "收件箱"
+    }
+
+    @objc private func showInbox() {
+        SyncManager.shared.loadInbox { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let items):
+                self.inboxItems = items
+                self.updateInboxBadge()
+                self.presentInbox(items)
+            case .failure(let error):
+                self.showShareAlert(title: "无法读取收件箱", message: error.message)
+            }
+        }
+    }
+
+    private func inboxTitle(for item: InboxItem) -> String {
+        let from = item.from.isEmpty ? "好友" : "@" + item.from
+        if item.kind == "tag" { return "来自 " + from + " · 标签 #" + item.tag + " · " + String(item.count) + " 条" }
+        return "来自 " + from + " · " + (item.title.isEmpty ? "一份分享" : item.title)
+    }
+
+    private func presentInbox(_ items: [InboxItem]) {
+        guard !items.isEmpty else {
+            showShareAlert(title: "收件箱", message: "暂时没有收到分享。别人直接发给你后会出现在这里。")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "收到的分享"
+        alert.informativeText = "共 " + String(items.count) + " 条待处理。选择一条，然后点「导入所选」；「忽略所选」只移除这条收件箱记录。"
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 36))
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 4, width: 360, height: 26), pullsDown: false)
+        for item in items { popup.addItem(withTitle: inboxTitle(for: item)) }
+        box.addSubview(popup)
+        alert.accessoryView = box
+        alert.addButton(withTitle: "导入所选")
+        alert.addButton(withTitle: "忽略所选")
+        alert.addButton(withTitle: "关闭")
+        alert.window.initialFirstResponder = popup
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        let index = max(0, min(popup.indexOfSelectedItem, items.count - 1))
+        let item = items[index]
+        if response == .alertFirstButtonReturn { importInboxItem(item) }
+        else if response == .alertSecondButtonReturn { dismissInboxItem(item) }
+    }
+
+    private func importInboxItem(_ item: InboxItem) {
+        guard let link = SyncManager.shared.shareWebURL(for: item.token) else {
+            showShareAlert(title: "导入失败", message: "分享链接格式无效。"); return
+        }
+        SyncManager.shared.importShareLink(link) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let payload):
+                self.applyImportedShare(payload)
+                SyncManager.shared.dismissInbox(item.id) { [weak self] dismissed in
+                    guard let self else { return }
+                    switch dismissed {
+                    case .success(let left):
+                        self.inboxItems = left
+                        self.updateInboxBadge()
+                        let msg = self.importedShareMessage(payload)
+                        self.showShareAlert(title: msg.title, message: msg.message + " 已从收件箱移除。")
+                    case .failure(let error):
+                        let msg = self.importedShareMessage(payload)
+                        self.showShareAlert(title: msg.title, message: msg.message + " 但未能从收件箱移除：" + error.message)
+                    }
+                }
+            case .failure(let error):
+                self.showShareAlert(title: "导入失败", message: error.message)
+            }
+        }
+    }
+
+    private func dismissInboxItem(_ item: InboxItem) {
+        SyncManager.shared.dismissInbox(item.id) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let left):
+                self.inboxItems = left
+                self.updateInboxBadge()
+                self.showShareAlert(title: "已忽略", message: "已从收件箱移除这份分享。")
+            case .failure(let error):
+                self.showShareAlert(title: "无法忽略", message: error.message)
+            }
+        }
+    }
+
+    private func importedShareMessage(_ payload: ShareImportResult) -> (title: String, message: String) {
+        if let tag = payload.tag {
+            return ("已导入标签 #" + tag, "共 " + String(payload.items.count) + " 条待办已添加到 QuickTodo。")
+        }
+        if let item = payload.items.first { return ("已导入待办", "“" + item.title + "”已添加到 QuickTodo。") }
+        return ("已导入", "已添加到 QuickTodo。")
+    }
+
+    private func applyImportedShare(_ payload: ShareImportResult) {
+        for item in payload.items { Store.shared.add(item) }
+        Store.shared.applyTagRules(prefs.tagRules)
+        let hasActive = payload.items.contains { !$0.done }
+        if hasActive {
+            if viewAxis == .completed || viewAxis == .archived { root.viewSeg.selectedSegment = 0; viewChanged(root.viewSeg) }
+            else { rebuild() }
+        } else {
+            if viewAxis != .completed { root.viewSeg.selectedSegment = 3; viewChanged(root.viewSeg) }
+            else { rebuild() }
+        }
+        if prefs.floatingWindow { if !panel.isVisible { panel.orderFront(nil) }; root.refreshHoverState() }
+        else if !statusPopupActive { toggleStatusPopup() }
     }
 
     private func toggleArchiveTask(_ uuid: UUID) {

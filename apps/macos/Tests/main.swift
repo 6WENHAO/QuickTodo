@@ -483,3 +483,12 @@ precondition(qtAutoTagNames(title: "整理会议纪要", progress: [], rules: [T
 precondition(qtNormalizeTagRules([autoRuleWork, TagRule(tag: "工作", terms: ["其他"], fields: ["title"])]).count == 1)
 precondition(qtNormalizeTagRules([TagRule(tag: "无效", terms: ["x"], fields: [])]).isEmpty)
 print("AUTO TAG RULES TEST: PASS")
+
+
+// --- 收件箱模型 JSON 字段（与 /api/inbox 对应） ---
+let inboxProbeData = #"{"id":"i1","token":"tok_1234567890","from":"alice","kind":"tag","title":"","tag":"工作","count":2,"at":1.0,"expiresAt":9999999999}"#.data(using: .utf8)!
+let inboxProbe = try! JSONDecoder().decode(InboxItem.self, from: inboxProbeData)
+precondition(inboxProbe.kind == "tag" && inboxProbe.tag == "工作" && inboxProbe.count == 2 && inboxProbe.from == "alice")
+var prefFriendsProbe = Prefs(); prefFriendsProbe.shareFriends = ["bob"]
+precondition(try! JSONDecoder().decode(Prefs.self, from: JSONEncoder().encode(prefFriendsProbe)).shareFriends == ["bob"])
+print("INBOX MODEL TEST: PASS")

@@ -30,6 +30,7 @@ final class RootView: NSView {
     let doc = SectionDoc()
     let countLabel = NSTextField(labelWithString: "")
     let clearBtn = NSButton(title: "归档已完成", target: nil, action: nil)
+    let inboxBtn = NSButton(title: "收件箱", target: nil, action: nil)
     private(set) var hovered = false
     private(set) var temporaryVisible = false
     private var editingComposer = false
@@ -85,7 +86,10 @@ final class RootView: NSView {
         scrollView.documentView = doc
         clearBtn.isBordered = false
         clearBtn.font = .systemFont(ofSize: 12, weight: .medium)
-        for v: NSView in [mark, heading, countLabel, settingsBtn, pinBtn, composer, titleField, submit, cancel, impSeg, dlSeg, hasDate, deadlinePicker, scrollView, divider, viewSeg, clearBtn] { addSubview(v) }
+        inboxBtn.isBordered = false
+        inboxBtn.font = .systemFont(ofSize: 11.5, weight: .medium)
+        inboxBtn.toolTip = "收到的分享"
+        for v: NSView in [mark, heading, countLabel, settingsBtn, pinBtn, inboxBtn, composer, titleField, submit, cancel, impSeg, dlSeg, hasDate, deadlinePicker, scrollView, divider, viewSeg, clearBtn] { addSubview(v) }
         for v in subviews { v.focusRingType = .none }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -179,7 +183,7 @@ final class RootView: NSView {
             layer?.borderColor = targetBorder.cgColor
         }
         window?.hasShadow = show
-        for v: NSView in [mark, heading, countLabel, settingsBtn, pinBtn, composer, titleField, submit, impSeg, divider, viewSeg, clearBtn] { v.isHidden = !show }
+        for v: NSView in [mark, heading, countLabel, settingsBtn, pinBtn, inboxBtn, composer, titleField, submit, impSeg, divider, viewSeg, clearBtn] { v.isHidden = !show }
         for v: NSView in [cancel, hasDate, deadlinePicker] { v.isHidden = !edit }
         dlSeg.isHidden = !show || edit
         dateToggle()
@@ -200,6 +204,7 @@ final class RootView: NSView {
         submit.image = NSImage(systemSymbolName: edit ? "checkmark.circle.fill" : "plus.circle.fill", accessibilityDescription: submit.toolTip)
         cancel.contentTintColor = p.muted
         clearBtn.contentTintColor = p.muted
+        inboxBtn.contentTintColor = p.muted
         scrollView.hasVerticalScroller = show
         doc.showDetails(show)
         fitPanel(animated: animated)
@@ -316,7 +321,8 @@ final class RootView: NSView {
         if show {
             mark.frame = NSRect(x: 16, y: 14, width: 26, height: 26)
             heading.frame = NSRect(x: 47, y: 14, width: 89, height: 26)
-            countLabel.frame = NSRect(x: 140, y: 19, width: w - 230, height: 18)
+            countLabel.frame = NSRect(x: 140, y: 19, width: w - 280, height: 18)
+            inboxBtn.frame = NSRect(x: w - 135, y: 17, width: 50, height: 24)
             settingsBtn.frame = NSRect(x: w-45, y: 12, width: 32, height: 30)
             pinBtn.frame = settingsBtn.frame.offsetBy(dx: -34, dy: 0)
             composer.frame = NSRect(x: 13, y: 53, width: w-26, height: 82)

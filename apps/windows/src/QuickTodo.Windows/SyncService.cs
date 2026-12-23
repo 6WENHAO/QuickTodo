@@ -29,6 +29,7 @@ public sealed class SyncService
     public event Action? StatusChanged;
     public event Action? RemoteMerged;
     public event Action<List<TagRule>, double>? RemoteTagRules;
+    public event Action<List<InboxItem>>? RemoteInbox;
 
     public void SetStatus(string value)
     {
@@ -110,6 +111,7 @@ public sealed class SyncService
             SetStatus($"已同步 {DateTime.Now:HH:mm} · {user} · {_store.Items.Count} 条");
             if (changed) RemoteMerged?.Invoke();
             PullTagRules();
+            PullInbox();
         }
         catch (Exception ex)
         {
@@ -119,6 +121,11 @@ public sealed class SyncService
         {
             IsSyncing = false;
         }
+    }
+
+    private async void PullInbox()
+    {
+        try { RemoteInbox?.Invoke(await LoadInboxAsync()); } catch { }
     }
 
     private string? SettingsBaseUrl()
@@ -173,6 +180,73 @@ public sealed class SyncService
         catch
         {
         }
+    }
+
+    /// <summary>读取当前用户的分享收件箱。</summary>
+    public async Task<List<InboxItem>> LoadInboxAsync()
+    {
+        var b = SettingsBaseUrl();
+        var user = _username.Trim();
+        if (b is null || user.Length == 0) throw new ShareError("请先配置同步服务端和用户名");
+        try
+        {
+            using var resp = await Http.GetAsync(b + "/api/inbox?user=" + Uri.EscapeDataString(user));
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode) throw new ShareError(TryErrorMessage(body) ?? ("服务端返回 " + (int)resp.StatusCode));
+            var answer = JsonSerializer.Deserialize<InboxAnswer>(body, JsonOpts.Camel);
+            return answer?.Inbox ?? new List<InboxItem>();
+        }
+        catch (ShareError) { throw; }
+        catch (Exception ex) { throw new ShareError("无法连接服务器：" + ex.Message); }
+    }
+
+    /// <summary>把只读分享 token 直接投递给其他 QuickTodo 用户名；返回值表示对方收件箱是否已有同一分享。</summary>
+    public async Task<bool> DeliverShareAsync(string token, string recipient)
+    {
+        var from = _username.Trim();
+        var to = recipient.Trim();
+        var b = SettingsBaseUrl();
+        if (b is null || from.Length == 0) throw new ShareError("请先配置同步服务端和用户名");
+        if (to.Length == 0) throw new ShareError("请输入对方用户名");
+        try
+        {
+            var payload = JsonSerializer.Serialize(new ShareDeliverPayload { From = from, To = to, Token = token }, JsonOpts.Camel);
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await Http.PostAsync(b + "/api/share/deliver", content);
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode) throw new ShareError(TryErrorMessage(body) ?? ("服务端返回 " + (int)resp.StatusCode));
+            var answer = JsonSerializer.Deserialize<ShareDeliverAnswer>(body, JsonOpts.Camel);
+            return answer?.Already ?? false;
+        }
+        catch (ShareError) { throw; }
+        catch (Exception ex) { throw new ShareError("无法连接服务器：" + ex.Message); }
+    }
+
+    /// <summary>从收件箱移除一条分享（导入后或忽略时）。</summary>
+    public async Task<List<InboxItem>> DismissInboxAsync(string id)
+    {
+        var b = SettingsBaseUrl();
+        var user = _username.Trim();
+        if (b is null || user.Length == 0) throw new ShareError("请先配置同步服务端和用户名");
+        try
+        {
+            var payload = JsonSerializer.Serialize(new InboxDismissPayload { User = user, Id = id }, JsonOpts.Camel);
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await Http.PostAsync(b + "/api/inbox/dismiss", content);
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode) throw new ShareError(TryErrorMessage(body) ?? ("服务端返回 " + (int)resp.StatusCode));
+            var answer = JsonSerializer.Deserialize<InboxAnswer>(body, JsonOpts.Camel);
+            return answer?.Inbox ?? new List<InboxItem>();
+        }
+        catch (ShareError) { throw; }
+        catch (Exception ex) { throw new ShareError("无法连接服务器：" + ex.Message); }
+    }
+
+    public Uri? ShareWebUri(string token)
+    {
+        var b = SettingsBaseUrl();
+        if (b is null) return null;
+        return Uri.TryCreate(b + "/share/" + Uri.EscapeDataString(token), UriKind.Absolute, out var uri) ? uri : null;
     }
 
     // ---------- 分享 ----------
@@ -413,4 +487,41 @@ public sealed class SyncService
         public List<ShareSnapshot>? Tasks { get; set; }
         public long? ExpiresAt { get; set; }
     }
+
+    private sealed class InboxAnswer
+    {
+        public List<InboxItem>? Inbox { get; set; }
+    }
+
+    private sealed class ShareDeliverPayload
+    {
+        public string From { get; set; } = "";
+        public string To { get; set; } = "";
+        public string Token { get; set; } = "";
+    }
+
+    private sealed class ShareDeliverAnswer
+    {
+        public string? Id { get; set; }
+        public bool? Already { get; set; }
+    }
+
+    private sealed class InboxDismissPayload
+    {
+        public string User { get; set; } = "";
+        public string Id { get; set; } = "";
+    }
+}
+
+public sealed class InboxItem
+{
+    public string Id { get; set; } = "";
+    public string Token { get; set; } = "";
+    public string From { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public int Count { get; set; }
+    public double At { get; set; }
+    public long ExpiresAt { get; set; }
 }

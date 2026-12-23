@@ -17,6 +17,18 @@ struct ShareImportResult {
     let tag: String?
 }
 
+struct InboxItem: Codable, Equatable {
+    let id: String
+    let token: String
+    let from: String
+    let kind: String
+    let title: String
+    let tag: String
+    let count: Int
+    let at: Double
+    let expiresAt: Int
+}
+
 final class SyncManager {
     static let shared = SyncManager()
     private(set) var status = "未配置同步服务端"
@@ -30,6 +42,7 @@ final class SyncManager {
     private var applyingRemote = false
     private(set) var requestCount = 0
     var onRemoteTagRules: (([TagRule], Double) -> Void)?
+    var onRemoteInbox: (([InboxItem]) -> Void)?
 
     private init() {
         NotificationCenter.default.addObserver(self, selector: #selector(localStoreChanged),
@@ -87,6 +100,11 @@ final class SyncManager {
     }
     private struct SharePayload: Codable { let task: ShareSnapshot; let expiresInDays: Int }
     private struct ShareAnswer: Codable { let token: String; let path: String?; let expiresAt: Int? }
+    private struct InboxAnswer: Codable { let inbox: [InboxItem] }
+    private struct ShareDeliverPayload: Codable { let from: String; let to: String; let token: String }
+    private struct ShareDeliverAnswer: Codable { let ok: Bool?; let id: String?; let already: Bool?; let expiresAt: Int? }
+    private struct InboxDismissPayload: Codable { let user: String; let id: String }
+    private struct InboxDismissAnswer: Codable { let ok: Bool?; let removed: Bool?; let inbox: [InboxItem]? }
 
     private struct ShareImportAnswer: Codable { let kind: String?; let task: ShareSnapshot?; let tag: String?; let tasks: [ShareSnapshot]?; let expiresAt: Int? }
     private struct TagSharePayload: Codable { let kind: String; let tag: String; let tasks: [ShareSnapshot]; let expiresInDays: Int }
@@ -271,6 +289,7 @@ final class SyncManager {
                 self.setStatus("已同步 \(f.string(from: Date())) · \(user) · \(Store.shared.items.count) 条")
                 if changed { NotificationCenter.default.post(name: .quickTodoRemoteMerged, object: nil) }
                 self.pullTagRules()
+                self.pullInbox()
             }
         }.resume()
     }
@@ -318,4 +337,103 @@ final class SyncManager {
             DispatchQueue.main.async { self.onRemoteTagRules?(answer.tagRules, answer.updatedAt) }
         }.resume()
     }
+
+    func shareWebURL(for token: String) -> URL? {
+        guard let base = settingsBaseURL(), let enc = token.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        return URL(string: base + "/share/" + enc)
+    }
+
+    private func pullInbox() {
+        loadInbox { [weak self] result in
+            if case .success(let items) = result { self?.onRemoteInbox?(items) }
+        }
+    }
+
+    /// 读取当前用户的分享收件箱。返回未过期、未导入的分享摘要。
+    func loadInbox(completion: @escaping (Result<[InboxItem], ShareError>) -> Void) {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty, let base = settingsBaseURL(),
+              var comps = URLComponents(string: base + "/api/inbox") else {
+            completion(.failure("请先配置同步服务端")); return
+        }
+        comps.queryItems = [URLQueryItem(name: "user", value: user)]
+        guard let url = comps.url else { completion(.failure("服务端地址无效")); return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error { completion(.failure(ShareError(message: "无法连接服务器：\(error.localizedDescription)"))); return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if !(200..<300).contains(code) {
+                    let detail = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
+                    completion(.failure(ShareError(message: detail ?? "服务端返回 \(code)")))
+                    return
+                }
+                guard let data, let answer = try? JSONDecoder().decode(InboxAnswer.self, from: data) else {
+                    completion(.failure("服务器返回内容无法识别")); return
+                }
+                completion(.success(answer.inbox))
+            }
+        }.resume()
+    }
+
+    /// 把一个已生成的只读分享 token 直接投递给其他 QuickTodo 用户名。Bool 表示对方收件箱是否已有同一分享。
+    func deliverShare(token: String, to recipient: String, completion: @escaping (Result<Bool, ShareError>) -> Void) {
+        let from = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let to = recipient.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !from.isEmpty else { completion(.failure("请先填写同步用户名")); return }
+        guard !to.isEmpty else { completion(.failure("请输入对方用户名")); return }
+        guard let base = settingsBaseURL(), let url = URL(string: base + "/api/share/deliver") else {
+            completion(.failure("服务端地址无效")); return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"; request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do { request.httpBody = try JSONEncoder().encode(ShareDeliverPayload(from: from, to: to, token: token)) }
+        catch { completion(.failure("无法生成发送数据")); return }
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error { completion(.failure(ShareError(message: "无法连接服务器：\(error.localizedDescription)"))); return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if !(200..<300).contains(code) {
+                    let detail = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
+                    completion(.failure(ShareError(message: detail ?? "服务端返回 \(code)")))
+                    return
+                }
+                guard let data, let answer = try? JSONDecoder().decode(ShareDeliverAnswer.self, from: data) else {
+                    completion(.failure("服务器返回内容无法识别")); return
+                }
+                completion(.success(answer.already ?? false))
+            }
+        }.resume()
+    }
+
+    /// 从收件箱移除一条分享（导入后或忽略时）。
+    func dismissInbox(_ id: String, completion: @escaping (Result<[InboxItem], ShareError>) -> Void) {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty, let base = settingsBaseURL(), let url = URL(string: base + "/api/inbox/dismiss") else {
+            completion(.failure("请先配置同步服务端")); return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"; request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do { request.httpBody = try JSONEncoder().encode(InboxDismissPayload(user: user, id: id)) }
+        catch { completion(.failure("无法生成请求")); return }
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error { completion(.failure(ShareError(message: "无法连接服务器：\(error.localizedDescription)"))); return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if !(200..<300).contains(code) {
+                    let detail = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
+                    completion(.failure(ShareError(message: detail ?? "服务端返回 \(code)")))
+                    return
+                }
+                guard let data, let answer = try? JSONDecoder().decode(InboxDismissAnswer.self, from: data) else {
+                    completion(.failure("服务器返回内容无法识别")); return
+                }
+                completion(.success(answer.inbox ?? []))
+            }
+        }.resume()
+    }
+
 }

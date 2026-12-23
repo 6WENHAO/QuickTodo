@@ -44,6 +44,7 @@ public sealed class Controller
     public HashSet<string> CollapsedIds { get; private set; } = new();
     public bool CanArchiveDone { get; private set; }
     public string CountText { get; private set; } = "";
+    public List<InboxItem> InboxItems { get; private set; } = new();
 
     public Controller(IClassicDesktopStyleApplicationLifetime lifetime)
     {
@@ -61,6 +62,7 @@ public sealed class Controller
         Sync.StatusChanged += () => { Settings?.RefreshSyncStatus(); };
         Sync.RemoteMerged += () => Dispatcher.UIThread.Post(() => Rebuild(syncAfter: false));
         Sync.RemoteTagRules += OnRemoteTagRules;
+        Sync.RemoteInbox += OnRemoteInbox;
         Store.Changed += () => { if (!_applying) Sync.RequestSync(); };
     }
 
@@ -626,7 +628,7 @@ public sealed class Controller
         {
             var link = await Sync.CreateShareLinkAsync(item);
             try { await ((TopLevel)Window).Clipboard!.SetTextAsync(link); } catch { }
-            await Dialogs.Message(Window, "只读分享链接已复制", "7 天内有效：\n" + link, "打开链接", "好");
+            await ShowShareSuccessAsync(link, "1 条待办");
         }
         catch (SyncService.ShareError ex)
         {
@@ -650,12 +652,131 @@ public sealed class Controller
         {
             var link = await Sync.CreateTagShareLinkAsync(tag, items);
             try { await ((TopLevel)Window).Clipboard!.SetTextAsync(link); } catch { }
-            await Dialogs.Message(Window, "标签 #" + tag + " 的分享链接已复制", "共 " + items.Count + " 条待办 · 7 天内有效：\n" + link, "打开链接", "好");
+            await ShowShareSuccessAsync(link, "标签 #" + tag + " · 共 " + items.Count + " 条待办");
         }
         catch (Exception ex)
         {
             await Dialogs.Message(Window, "无法生成标签分享", ex.Message, "好");
         }
+    }
+
+    private async Task ShowShareSuccessAsync(string link, string summary)
+    {
+        var res = await Dialogs.Message(Window, "只读分享链接已复制", summary + " · 7 天内有效：\n" + link + "\n\n也可以直接发送给 QuickTodo 好友。", "发送给好友…", "打开链接", "好");
+        if (res == 0) await PromptShareFriendAsync(link, summary);
+        else if (res == 1)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true }); } catch { }
+        }
+    }
+
+    private async Task PromptShareFriendAsync(string link, string summary)
+    {
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var uri)) { await Dialogs.Message(Window, "无法发送", "分享链接格式无效。", "好"); return; }
+        var token = uri.AbsolutePath.TrimEnd('/').Split('/').LastOrDefault() ?? "";
+        if (token.Length == 0) { await Dialogs.Message(Window, "无法发送", "分享链接格式无效。", "好"); return; }
+        var recipient = await Dialogs.AskShareRecipient(Window, P.ShareFriends);
+        if (recipient is null) return;
+        var name = recipient.Name.Trim().TrimStart('@').Trim();
+        if (name.Length == 0) { await Dialogs.Message(Window, "无法发送", "请输入对方用户名。", "好"); return; }
+        if (name == P.SyncUser.Trim()) { await Dialogs.Message(Window, "无法发送", "不能发给自己。", "好"); return; }
+        try
+        {
+            var already = await Sync.DeliverShareAsync(token, name);
+            if (recipient.Save && !P.ShareFriends.Contains(name)) { P.ShareFriends.Add(name); P.Save(); }
+            await Dialogs.Message(Window, "已发送给 @" + name, already ? "对方的收件箱里已经有这条分享了。" : "对方下次同步后会在「收件箱」看到这条分享。", "好");
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.Message(Window, "发送失败", ex.Message, "好");
+        }
+    }
+
+    public async Task ShowInbox()
+    {
+        try
+        {
+            InboxItems = await Sync.LoadInboxAsync();
+            Root.SetInboxCount(InboxItems.Count);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.Message(Window, "无法读取收件箱", ex.Message, "好");
+            return;
+        }
+        if (InboxItems.Count == 0)
+        {
+            await Dialogs.Message(Window, "收件箱", "暂时没有收到分享。别人直接发给你后会出现在这里。", "好");
+            return;
+        }
+        var choice = await Dialogs.PickInboxItem(Window, InboxItems);
+        if (choice is null || choice.Index < 0 || choice.Index >= InboxItems.Count) return;
+        var item = InboxItems[choice.Index];
+        if (choice.Import) await ImportInboxItemAsync(item);
+        else await DismissInboxItemAsync(item);
+    }
+
+    private async Task ImportInboxItemAsync(InboxItem item)
+    {
+        var uri = Sync.ShareWebUri(item.Token);
+        if (uri is null) { await Dialogs.Message(Window, "导入失败", "分享链接格式无效。", "好"); return; }
+        try
+        {
+            var result = await Sync.ImportShareLinkAsync(uri.ToString());
+            foreach (var t in result.Items) Store.Add(t);
+            Store.ApplyTagRules(P.TagRules);
+            var anyActive = result.Items.Any(i => !i.Done);
+            if (anyActive)
+            {
+                if (Axis == ViewAxis.Completed || Axis == ViewAxis.Archived) ChangeView((int)ViewAxis.Deadline);
+                else Rebuild();
+            }
+            else
+            {
+                if (Axis != ViewAxis.Completed) ChangeView((int)ViewAxis.Completed);
+                else Rebuild();
+            }
+            Window.Show();
+            if (!P.FloatingWindow && !_popupActive) ShowPopup();
+            var message = result.Tag is not null
+                ? "共 " + result.Items.Count + " 条待办已添加到 QuickTodo。"
+                : "“" + result.Items[0].Title + "”已添加到 QuickTodo。";
+            try
+            {
+                InboxItems = await Sync.DismissInboxAsync(item.Id);
+                Root.SetInboxCount(InboxItems.Count);
+                message += " 已从收件箱移除。";
+            }
+            catch (Exception ex) { message += " 但未能从收件箱移除：" + ex.Message; }
+            await Dialogs.Message(Window, result.Tag is not null ? "已导入标签 #" + result.Tag : "已导入待办", message, "好");
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.Message(Window, "导入失败", ex.Message, "好");
+        }
+    }
+
+    private async Task DismissInboxItemAsync(InboxItem item)
+    {
+        try
+        {
+            InboxItems = await Sync.DismissInboxAsync(item.Id);
+            Root.SetInboxCount(InboxItems.Count);
+            await Dialogs.Message(Window, "已忽略", "已从收件箱移除这份分享。", "好");
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.Message(Window, "无法忽略", ex.Message, "好");
+        }
+    }
+
+    private void OnRemoteInbox(List<InboxItem> items)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            InboxItems = items;
+            Root.SetInboxCount(items.Count);
+        });
     }
 
     // ---------- 设置 / 更新 ----------
