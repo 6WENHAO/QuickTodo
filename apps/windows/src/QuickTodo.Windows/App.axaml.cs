@@ -21,9 +21,17 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var controller = new Controller(desktop);
-            ControllerInstance = controller;
-            controller.Start();
+            try
+            {
+                var controller = new Controller(desktop);
+                ControllerInstance = controller;
+                controller.Start();
+            }
+            catch (Exception ex)
+            {
+                Diag.Error("OnFrameworkInitializationCompleted", ex);
+                desktop.Shutdown();
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }

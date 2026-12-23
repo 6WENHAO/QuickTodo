@@ -76,15 +76,17 @@ public sealed class TrayService : IDisposable
             uCallbackMessage = CallbackMsg,
             hIcon = _hIcon,
             szTip = "QuickTodo",
+            szInfo = "",
+            szInfoTitle = "",
         };
         Shell_NotifyIconW(0, ref data); // NIM_ADD
     }
 
     private IntPtr WndProcImpl(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
-        if (msg == 0x0200 || msg == _taskbarCreatedMsg && _taskbarCreatedMsg != 0)
+        if (_taskbarCreatedMsg != 0 && msg == _taskbarCreatedMsg)
         {
-            if (msg == _taskbarCreatedMsg) AddIcon();
+            AddIcon();
             return IntPtr.Zero;
         }
         if (msg == CallbackMsg)
@@ -218,7 +220,7 @@ public sealed class TrayService : IDisposable
     private static extern IntPtr CreateWindowExW(int exStyle, string className, string windowName, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
     [DllImport("user32.dll")] private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern IntPtr GetModuleHandleW(string? name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
     private static IntPtr GetModuleHandle(string? name) => GetModuleHandleW(name);
     [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool AppendMenuW(IntPtr menu, uint flags, uint id, string text);

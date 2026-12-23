@@ -71,6 +71,7 @@ public sealed class Controller
     {
         Store.Load();
         P = Prefs.Load();
+        Diag.Log("prefs loaded: floating=" + P.FloatingWindow + " view=" + P.ViewAxis + " tasks=" + Store.Items.Count);
         var devUser = Environment.GetEnvironmentVariable("QT_DEV_USER");
         if (!string.IsNullOrEmpty(devUser) && string.IsNullOrWhiteSpace(P.SyncUser)) P.SyncUser = devUser;
         Axis = (ViewAxis)Math.Clamp(P.ViewAxis, 0, 5);
@@ -78,19 +79,24 @@ public sealed class Controller
 
         Window = new PanelWindow(this);
         Root = new RootView(this);
+        Diag.Log("window + root created");
         Window.SetContent(Root);
         Window.Closing += (_, e) => { if (!_exiting) e.Cancel = true; };
 
         ApplyPreferences(P, initial: true, save: false);
         Rebuild(syncAfter: false);
+        Diag.Log("prefs applied, rebuilt");
 
         if (P.FloatingWindow) ShowFloating();
         else Window.Hide();
+        Diag.Log("window shown visible=" + Window.IsVisible + " size=" + Window.Width + "x" + Window.Height);
 
         _tray = new TrayService(this);
         _tray.Install();
+        Diag.Log("tray installed");
 
         PresentUsernameSetupIfNeeded();
+        Diag.Log("username setup checked, did=" + _didPresentUsernameSetup);
 
         StartUpdateTimer();
         HandleStartupDeepLinks();
@@ -102,6 +108,7 @@ public sealed class Controller
 
         if (Environment.GetEnvironmentVariable("QT_DEV_OPEN") == "settings")
             DispatcherTimer.RunOnce(() => OpenSettings(), TimeSpan.FromMilliseconds(800));
+        Diag.Log("startup complete");
     }
 
     private bool ComputeDark()
@@ -662,11 +669,40 @@ public sealed class Controller
         try
         {
             var info = await UpdateService.CheckAsync(P.SyncURL);
-            if (UpdateService.IsNewer(info.Version, UpdateService.CurrentVersion))
+            var latest = info.LatestWindowsVersion;
+            if (UpdateService.IsNewer(latest, UpdateService.CurrentVersion))
             {
-                await Dialogs.Message(Window, "发现新版本 v" + info.Version,
-                    "当前版本 v" + UpdateService.CurrentVersion + (string.IsNullOrWhiteSpace(info.Notes) ? "" : "\n\n" + info.Notes) +
-                    "\n\nWindows 安装包请在官网下载：https://quicktodo.askhow.top/", "打开官网", "稍后");
+                var notes = string.IsNullOrWhiteSpace(info.Notes) ? "" : "\n\n" + info.Notes;
+                var canUpdate = OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(info.WindowsUpdate);
+                if (canUpdate)
+                {
+                    var size = info.WindowsUpdateSize is > 0
+                        ? "更新包约 " + (info.WindowsUpdateSize.Value / 1048576.0).ToString("0.0") + " MB（不含 .NET 运行时）"
+                        : "只下载程序更新包（不含 .NET 运行时）";
+                    var res = await Dialogs.Message(Window, "发现新版本 v" + latest,
+                        "当前版本 v" + UpdateService.CurrentVersion + notes +
+                        "\n\n" + size + "，更新完成后会自动重启。", "一键更新", "稍后");
+                    if (res == 0)
+                    {
+                        var err = await UpdateService.DownloadAndApplyAsync(info, P.SyncURL);
+                        if (err is null)
+                        {
+                            Diag.Log("update downloaded, exiting to apply");
+                            Exit();
+                        }
+                        else
+                        {
+                            await Dialogs.Message(Window, "更新失败", err, "好");
+                        }
+                    }
+                }
+                else
+                {
+                    var res = await Dialogs.Message(Window, "发现新版本 v" + latest,
+                        "当前版本 v" + UpdateService.CurrentVersion + notes +
+                        "\n\nWindows 安装包请在官网下载：https://quicktodo.askhow.top/", "打开官网", "稍后");
+                    if (res == 0) WindowsIntegration.OpenUrl("https://quicktodo.askhow.top/");
+                }
             }
             else if (manual)
             {

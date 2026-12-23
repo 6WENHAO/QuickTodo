@@ -16,13 +16,32 @@ cd apps\windows
 powershell -ExecutionPolicy Bypass -File build.ps1
 ~~~
 
-产物：`apps\windows\dist\QuickTodo.exe`（自包含单文件，约 50MB，目标机器无需安装 .NET）。
-.NET 9 桌面运行时**不在** Windows 预装，所以默认自包含。
+产物：`apps\windows\dist\`（**文件夹式**自包含发布：QuickTodo.exe + 全部 dll + .NET 运行时，约 100MB）。
+.NET 9 运行时不在 Windows 预装，所以全量包自带。
 
-- 依赖框架构建（需目标机器装 .NET 9 Desktop Runtime）：`build.ps1 -RuntimeFramework`
-- ARM：`build.ps1 -Runtime win-arm64`
-- 在 macOS 上单文件发布（本次实际用的命令）：
-  `dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist`
+~~~powershell
+# 全量包（自包含文件夹）→ zip
+dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained true -p:DebugType=none -o dist\full
+# app 层文件清单（框架依赖发布，用来挑出「更新包」要带的文件）
+dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained false -p:DebugType=none -o dist\applist
+~~~
+
+发布 3 个产物：`QuickTodo-1.4.1-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
+`QuickTodo-1.4.1-win-x64-update.zip`（更新包，只含 app 层 34 个文件，约 10MB）、
+`update.json` 里 `windows` / `windowsSha256` / `windowsVersion` / `windowsUpdate` / `windowsUpdateSha256` / `windowsUpdateSize`。
+
+## Windows 分层更新（1.4.1 起）
+
+- **全量包**（`windows`，~43MB，含 .NET 9 运行时）只在首次安装时下载。
+- **更新包**（`windowsUpdate`，~10MB）只含 app 层文件：`QuickTodo.exe` / `QuickTodo.dll` / deps / runtimeconfig
+  + Avalonia / Skia 等 NuGet 库（34 个文件），**不含 .NET 运行时**（184 个运行时文件留在安装目录里不动）。
+- 流程（设置 → 关于 → 检查更新… → 一键更新）：下载 `windowsUpdate` → SHA-256 校验 → 解压到 %TEMP% →
+  启动 PowerShell 脚本 → 等当前进程退出 → 用更新包覆盖安装目录 app 文件 → 重启 QuickTodo.exe。
+- 失败时会在安装目录写 `update-error.log`；单文件安装（1.4.0 及更早）不支持分层更新，会提示去官网下全量包。
+- 生成更新包：全量 publish（`--self-contained true`）与框架依赖 publish（`--self-contained false`）各跑一次，
+  取后者 34 个文件名，从全量输出里按同名复制打包（内容用 self-contained 版本，其中 deps/runtimeconfig 是自包含格式）。
+- 启动诊断：`%APPDATA%\QuickTodo\startup.log`（Diag.Log 逐段写 prefs → window → tray → startup complete）；
+  未捕获异常会写日志并弹 Win32 MessageBox。
 
 ## 行为（对齐 mac 版）
 
@@ -47,7 +66,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **设置**（同一窗口内切换，顶部 6 标签 + 预览卡）：外观（主题/强调色/字号/加粗/紧凑）、待办默认值与显示、
   浮窗、同步（地址/用户名/自动同步/间隔/立即同步/部署指南）、标签规则、关于（版本/文档/GitHub/检查更新）。
 - **同步**：`POST /api/sync` 全量合并（updatedAt 比较），`/api/settings` 拉取标签规则；启动后 30 秒开始
-  6 小时一次的静默更新检查（/api/update，新版本提示去官网下载）。
+  6 小时一次静默更新检查（/api/update）；发现新版本 → 一键更新（下载 app 层更新包，覆盖后重启）。
 - **数据**：`%APPDATA%\QuickTodo\tasks.json`（与 mac 的 Apple epoch 秒一致）、`preferences.json`（本机偏好）。
   时间字段仍是 Apple epoch 秒（2001-01-01 起算）。
 
@@ -57,6 +76,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - 协议注册：首次启动写 HKCU\Software\Classes\quicktodo（免管理员），分享页按钮可唤起。
 - 托盘：Win32 `Shell_NotifyIcon`（隐藏窗口 + WndProc，无 WinForms 依赖）。
 - DPI：Avalonia 按系统缩放自动处理。
+- 启动日志：`%APPDATA%\QuickTodo\startup.log`；`QuickTodo.exe --diagnose` 会写 diagnose.txt 并弹出版本/路径信息。
 
 ## 开发（macOS 上）
 
