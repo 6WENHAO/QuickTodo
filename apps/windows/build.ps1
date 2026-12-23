@@ -18,7 +18,9 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 $selfContained = if ($RuntimeFramework) { "false" } else { "true" }
 
-dotnet publish src/QuickTodo.Windows -c Release -r $Runtime --self-contained $selfContained -o $out
+dotnet publish src/QuickTodo.Windows -c Release -r $Runtime --self-contained $selfContained `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+  -p:DebugType=none -o $out
 if ($LASTEXITCODE -ne 0) { throw "构建失败（dotnet publish 退出码 $LASTEXITCODE）" }
 
 Write-Host ""

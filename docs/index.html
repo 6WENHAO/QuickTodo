@@ -63,9 +63,10 @@
     <section id="overview" class="hero-section">
       <p class="eyebrow">QUICKTODO / DOCUMENTATION</p>
       <h1>把下一步，放在最顺手的地方。</h1>
-      <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 原生浮窗、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、一键导入和自动更新。</p>
+      <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 与 Windows 原生客户端、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、一键导入和自动更新。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.4.0.dmg">下载 macOS 1.4.0</a>
+        <a class="btn" href="https://quicktodo.askhow.top/download/QuickTodo-1.4.0-win-x64.zip">下载 Windows 1.4.0</a>
         <a class="btn" href="https://quicktodo.askhow.top/app">打开网页版</a>
         <a class="btn ghost" href="https://github.com/6WENHAO/QuickTodo">GitHub 源码</a>
       </div>
@@ -89,14 +90,14 @@
         <tbody>
           <tr><td>macOS</td><td><span class="badge ok">已实现</span></td><td>AppKit / Swift 原生客户端，见下方文档</td></tr>
           <tr><td>网页版</td><td><span class="badge ok">已实现</span></td><td><a href="https://quicktodo.askhow.top/app">quicktodo.askhow.top/app</a>，由同步服务提供；根地址是产品首页</td></tr>
-          <tr><td>Windows</td><td><span class="badge">预留</span></td><td><code>apps/windows/</code></td></tr>
+          <tr><td>Windows</td><td><span class="badge ok">已实现</span></td><td>Avalonia 原生客户端（按 mac 版界面移植），<a href="https://quicktodo.askhow.top/download/QuickTodo-1.4.0-win-x64.zip">下载 .zip</a> · <code>apps/windows/</code></td></tr>
           <tr><td>iOS</td><td><span class="badge">预留</span></td><td><code>apps/ios/</code></td></tr>
           <tr><td>Android</td><td><span class="badge">预留</span></td><td><code>apps/android/</code></td></tr>
           <tr><td>鸿蒙</td><td><span class="badge">预留</span></td><td><code>apps/harmony/</code></td></tr>
         </tbody>
       </table>
       </div>
-      <p>各平台共享同一套同步 API 与数据格式。当前仓库只实现了 macOS 客户端和网页版。</p>
+      <p>各平台共享同一套同步 API 与数据格式。当前仓库实现了 macOS、Windows 客户端和网页版。</p>
     </section>
 
     <section id="quickstart">
@@ -107,6 +108,13 @@
         <li>首次打开会要求输入用户名；同步地址默认是 <code>https://quicktodo.askhow.top</code>。</li>
         <li>应用常驻菜单栏，不占 Dock。鼠标移入浮窗即可展开输入框和待办列表。</li>
         <li>如果 macOS 提示无法验证开发者：右键 App →「打开」。当前构建为 ad-hoc 签名。</li>
+      </ol>
+      <h3>Windows</h3>
+      <ol class="steps">
+        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.4.0-win-x64.zip">QuickTodo-1.4.0-win-x64.zip</a>（约 40 MB，自包含单文件 exe，无需安装 .NET），解压后双击 <code>QuickTodo.exe</code>。</li>
+        <li>界面与 mac 版一致：420 × 540 浮窗、悬停收起展开；关闭浮窗后可点系统托盘图标弹出待办窗口。</li>
+        <li>首次启动输入用户名；同步地址默认 <code>https://quicktodo.askhow.top</code>，可在托盘右键 → 设置 → 同步 里改。</li>
+        <li>托盘右键菜单：显示/隐藏浮窗、设置…、立即同步、总在最前、清除已完成、检查更新…、退出。</li>
       </ol>
       <h3>网页版</h3>
       <pre><button class="copy">复制</button><code>https://quicktodo.askhow.top/app</code></pre>
@@ -315,6 +323,8 @@ POST /api/settings
   "sha256": "996c237c695024e6a04b7cbd115f3b7a4517b275bf7d2e98c778156538f3a2c2",
   "dmg": "/download/QuickTodo-1.4.0.dmg",
   "dmgSha256": "15183a5f833dba768d9bfbac1ec3df475493e2b8d6ba2ee94513395a9074281e",
+  "windows": "/download/QuickTodo-1.4.0-win-x64.zip",
+  "windowsSha256": "598e50c627fa397a4edcfcbf22cc17f6c61f66982ec43d29d3385d5aae64948b",
   "notes": "更新说明"
 }</code></pre>
     </section>
@@ -328,7 +338,7 @@ POST /api/settings
           <pre><button class="copy">复制</button><code>ditto -c -k --sequesterRsrc --keepParent QuickTodo.app /tmp/QuickTodo-1.4.0.zip
 shasum -a 256 /tmp/QuickTodo-1.4.0.zip</code></pre>
         </li>
-        <li>把 zip 上传到服务端的 <code>releases/</code> 目录，并把 <code>update.json</code> 指向新版本（版本号、下载路径、sha256、notes）。官网手动下载另做 <code>QuickTodo-版本.dmg</code>，在清单里用 <code>dmg</code> / <code>dmgSha256</code> 指过去。</li>
+        <li>把 zip 上传到服务端的 <code>releases/</code> 目录，并把 <code>update.json</code> 指向新版本（版本号、下载路径、sha256、notes）。官网手动下载另做 <code>QuickTodo-版本.dmg</code>，在清单里用 <code>dmg</code> / <code>dmgSha256</code> 指过去；Windows 安装包用 <code>windows</code> / <code>windowsSha256</code> 指向 <code>.zip</code>。</li>
         <li>不用重启服务端。用 <code>curl /api/update</code> 核对，再在 App 里点「检查更新…」测试。</li>
       </ol>
       <div class="callout"><b>注意：</b>更新 zip 的顶层必须是 <code>QuickTodo.app</code>；<code>sha256</code> 必须与 zip 一致，否则客户端会拒绝安装。</div>

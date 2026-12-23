@@ -1,93 +1,83 @@
 # QuickTodo Windows 版
 
-返回 [项目总览](../../README.md)。本目录是 Windows 客户端：WinForms 宿主 + WebView2 承载网页工作台（.NET 9）。
+返回 [项目总览](../../README.md)。本目录是 Windows 客户端：**Avalonia 原生 UI**（.NET 9，跨平台渲染，无 WebView）。
 
-> 状态：**已实现（源码）**。构建请在 Windows 上进行（见文末）；macOS / Linux 上可用
-> `dotnet build -p:EnableWindowsTargeting=true` 做编译自检。
+> 按 mac 版 1.4.0 的布局、配色、字号与交互逐项移植：同一套 420×540 的待办界面、左上角勾标与剩余计数、
+> 圆角输入区（重要程度 / 截止日期分段）、分组列表、展开的进度清单、六种视图、设置 6 个标签页、
+> 悬停收起 / 展开浮窗、菜单栏（Windows 为系统托盘）图标弹窗。不加载网页版工作台。
 
-## 实现思路
+## 构建与发布
 
-UI 完整复用网页工作台 [apps/web/app.html](../web/app.html)（单一来源，不维护第二套界面，六种视图、进度清单、
-标签、分享、同步等能力与 mac 版/网页版天然一致）；C# 宿主负责网页版做不到的桌面能力：
-
-- 系统托盘图标 + 待办弹窗（对齐 mac 版菜单栏弹窗）
-- `quicktodo://` 协议注册与分享导入（对齐 mac 版 deep link）
-- 本地反向代理：工作台的 `/api/*` 与 `/share/*` 先打到 127.0.0.1 本地服务，再转发到设置里配置的同步服务端
-- 单实例、开机启动、更新检查、窗口位置记忆
-
-`app.html` 里有一段带标记的「桌面客户端桥接」代码（`桌面客户端桥接（开始/结束）` 注释之间），
-只响应宿主的 postMessage 与 `__qtShareBase` 注入；普通网页环境下完全不会触发，对网页版零影响。
-
-## 任务栏 / 托盘行为（mac 式弹窗）
-
-- **左键点托盘图标**：弹出 / 收起待办窗口，默认位置在任务栏通知区域上方；位置和大小会被记住。
-- **右键托盘图标**：显示/隐藏待办、设置…、检查更新…、退出。
-- **窗口点 ×**：不退出，收进托盘（对齐 mac 常驻菜单栏）；退出走托盘右键菜单。
-- **窗口失去焦点自动收起**：默认开启，可在设置里关闭（对齐 mac「切到别的应用会自动收起」）。
-- **窗口打开时任务栏有图标**：点击最小化 / 还原（Windows 标准行为）；收起后入口是托盘图标。
-- **再次双击快捷方式或 exe**：把已有窗口唤到前面（单实例，命令经命名管道转发）。
-- **分享页「导入到 QuickTodo」**：通过 `quicktodo://import?link=…` 唤起本客户端，弹出窗口并自动导入（同一链接可重复导入，与 mac 版一致）。
-- Windows 11 若托盘图标被折叠，先点右下角「显示隐藏的图标」箭头。
-
-## 功能对齐 mac 版清单
-
-| 功能 | 状态 |
-| --- | --- |
-| 六种视图（截止 / 重要 / 时间 / 完成 / 标签 / 归档）及分组 | ✓ 复用网页工作台 |
-| 新增、编辑（标题 / 标签 / 重要程度 / 截止日期）、完成 / 取消完成、归档 / 恢复、归档已完成 | ✓ |
-| 进度清单（展开、勾选、添加、删除、进度预览） | ✓ |
-| `#标签` 自动归类、未分类、标签筛选 | ✓ |
-| 只读分享链接（7 天有效、不含用户名）与复制 | ✓ 链接使用真实服务端地址 |
-| 分享页导入（`quicktodo://import?link=…`） | ✓ 首次启动自动注册协议 |
-| 自动保存 `/api/sync`、20 秒轮询刷新 | ✓ |
-| 同步服务端地址可配置（默认 https://quicktodo.askhow.top） | ✓ 设置窗口 |
-| 检查更新（`/api/update`，启动后 + 每 6 小时） | ✓ 版本提示与气泡提醒 |
-| 开机启动 | ✓ |
-| 深色外观 / 桌面浮窗（macOS 专属形态） | 未实现 |
-| 自动替换式自更新 | 未实现（Windows 安装包由官网手动下载） |
-
-## 数据与同步
-
-- 与 mac / 网页版同一同步服务端、同一用户名即同一份清单；用户名在窗口内登录一次即被记住
-  （WebView2 用户数据目录持久化）。
-- 时间字段为 **Apple epoch 秒**（2001-01-01 起算），与服务端 `updatedAt` 合并规则一致。
-- 服务端没有删除任务 API，本客户端同样不提供删除（用「归档」代替）。
-
-## 本地文件
-
-- 设置：`%LOCALAPPDATA%\QuickTodo\settings.json`
-- WebView2 用户数据（含用户名记忆）：`%LOCALAPPDATA%\QuickTodo\WebView2`
-- 本地服务端口：18798–18807 自动选取可用端口，只绑定 127.0.0.1
-
-## 构建（在 Windows 上）
-
-要求：Windows 10/11、[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)。
-WebView2 Runtime 在 Win10/11 通常已预装；若缺失，客户端启动时会提示安装地址。
+要求：Windows 10/11 x64、[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)。
+macOS 上可开发联调（`dotnet run`）与交叉发布，不需要 Windows。
 
 ~~~powershell
 cd apps\windows
 powershell -ExecutionPolicy Bypass -File build.ps1
 ~~~
 
-产物在 `apps\windows\dist\QuickTodo.exe`（默认自包含，目标机器无需安装 .NET）。
+产物：`apps\windows\dist\QuickTodo.exe`（自包含单文件，约 50MB，目标机器无需安装 .NET）。
+.NET 9 桌面运行时**不在** Windows 预装，所以默认自包含。
 
-- 依赖框架构建（体积小，目标机器需 .NET 9 Desktop Runtime）：`build.ps1 -RuntimeFramework`
-- ARM 设备：`build.ps1 -Runtime win-arm64`
+- 依赖框架构建（需目标机器装 .NET 9 Desktop Runtime）：`build.ps1 -RuntimeFramework`
+- ARM：`build.ps1 -Runtime win-arm64`
+- 在 macOS 上单文件发布（本次实际用的命令）：
+  `dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist`
 
-## 编译自检（任意系统）
+## 行为（对齐 mac 版）
+
+- **浮窗**（默认）：右上角无边框圆角面板，420×540。鼠标移出后按设置收起 —— 只显示最近 N 条未完成待办的
+  标题 + 进度（`收起条数` 默认 5），窗口会按内容缩成小浮窗；鼠标移入恢复完整界面。可在「设置 → 浮窗」关闭
+  「移出后缩成小浮窗」「移出后只显示待办文字」「展开与收起动画」。
+- **关闭浮窗后**：点托盘图标从图标下方弹出带尖角的待办窗口（12pt 箭头 + 由 10% 缩放/淡入的打开动画，
+  再点或切走自动收起）——这就是 mac 版「点菜单栏图标弹窗」的对应行为。
+- **托盘图标**：右键菜单 = 显示/隐藏浮窗、设置…、立即同步、总在最前、清除已完成、检查更新…、退出快速待办。
+- **悬浮在输入区**：「我的待办」+ 剩余计数 + 图钉（总在最前）+ 齿轮（设置）。回车添加，标题里 `#标签` 自动归类。
+- **六种视图**：截止（已逾期 / 今天 / 本周内 / 更晚 / 无截止）、重要程度（高/中/低）、时间、完成
+  （按完成日期分组，今天完成默认展开，手风琴折叠；含已归档完成项）、标签（含未分类）、归档。
+- **任务行**：圆形勾选、标题（点击展开进度）、重要程度色块、日期 / 完成时刻、标签、进度 `进度 2/3 · 67%`、
+  ⋯ 菜单（编辑 / 分享链接 / 归档 | 恢复）。
+- **进度清单**：展开后可勾选、添加（回车）、删除。
+- **编辑**：⋯ → 编辑 → 输入框进入编辑态（标题带 #标签、重要程度、截止日期可改），回车保存、Esc 取消。
+- **自动标签规则**：设置 → 标签：录入 标签 + 多个匹配词（逗号分隔，不区分大小写）+ 匹配字段（标题/进度步骤）。
+  保存后应用到现有待办，之后新增/编辑/加步骤时自动补标签。规则走 `/api/settings` 随用户名同步（updatedAt 后写胜）。
+- **分享**：⋯ → 分享链接 → `POST /api/share`（7 天只读，无用户名）→ 链接写入剪贴板并弹窗；
+  分享页「导入到 QuickTodo」→ `quicktodo://import?link=…` → 读 `/api/share/<token>` 重建待办（保留标题、重要程度、
+  截止、标签、进度、完成状态）。
+- **设置**（同一窗口内切换，顶部 6 标签 + 预览卡）：外观（主题/强调色/字号/加粗/紧凑）、待办默认值与显示、
+  浮窗、同步（地址/用户名/自动同步/间隔/立即同步/部署指南）、标签规则、关于（版本/文档/GitHub/检查更新）。
+- **同步**：`POST /api/sync` 全量合并（updatedAt 比较），`/api/settings` 拉取标签规则；启动后 30 秒开始
+  6 小时一次的静默更新检查（/api/update，新版本提示去官网下载）。
+- **数据**：`%APPDATA%\QuickTodo\tasks.json`（与 mac 的 Apple epoch 秒一致）、`preferences.json`（本机偏好）。
+  时间字段仍是 Apple epoch 秒（2001-01-01 起算）。
+
+## Windows 集成
+
+- 单实例：命名管道 + Mutex；再次启动或快捷方式调用只把已有窗口唤到前面（或转发 `quicktodo://` 深链）。
+- 协议注册：首次启动写 HKCU\Software\Classes\quicktodo（免管理员），分享页按钮可唤起。
+- 托盘：Win32 `Shell_NotifyIcon`（隐藏窗口 + WndProc，无 WinForms 依赖）。
+- DPI：Avalonia 按系统缩放自动处理。
+
+## 开发（macOS 上）
 
 ~~~bash
 cd apps/windows/src/QuickTodo.Windows
-dotnet build -p:EnableWindowsTargeting=true
+dotnet build -c Debug
+dotnet run -c Debug            # 会在 macOS 打开同样的窗口（无托盘）
 ~~~
 
-本地服务的代理逻辑不依赖 WinForms，可在任意系统起临时控制台链接 `MiniHttpServer.cs` 做接口自测。
+dev 隔离：非 Windows 上数据目录自动用 `QuickTodo-dev`，不会读写 mac 客户端的数据。
+开发用环境变量：
 
-## 图标
+- `QT_DEV_FORCE_CHROME=1` 强制展开界面（截图用）
+- `QT_DEV_POS=center` 窗口居中（避开 mac 浮窗）
+- `QT_DEV_USER=name` 预填同步用户名（**别用真实线上用户名**）
+- `QT_DEV_OPEN=settings` 启动后直接打开设置；`QT_DEV_TAB=0..5` 直接选设置标签页
 
-`src/QuickTodo.Windows/Resources/AppIcon.ico` 由 `tools/make_windows_icon.py` 从 macOS 版同一张
-1024px 母版（`apps/macos/Assets/QuickTodo-1024.png`）生成，保证双端图标一致（需要 Pillow）：
+## 与 mac 版的差异
 
-~~~bash
-python3 apps/windows/tools/make_windows_icon.py
-~~~
+- Windows 的"总在最前"用窗口 Topmost；mac 用 NSPanel level。
+- 任务行的 3 个按钮用矢量图形（SVG path）重画了 SF Symbols（勾、齿轮、图钉、+、⋯、×）。
+- 「部署指南…」目前是简版弹窗（说明 + 文档链接），未把完整的 ServerGuide 页面迁过来。
+- 自动更新只做「提示新版本 + 官网下载」，不做自替换（update.json 的 url 是 macOS 的 zip）。
+- 无 macOS 专属的菜单栏样式与 Dock 隐藏逻辑（Windows 用托盘）。

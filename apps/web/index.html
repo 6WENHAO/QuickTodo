@@ -116,11 +116,12 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
     <div class="wrap">
       <div class="hero-grid">
         <div>
-          <p class="kicker">macOS 13+ · 菜单栏待办</p>
+          <p class="kicker">macOS 13+ · Windows 10/11 · 菜单栏 / 托盘待办</p>
           <h1>待办，<br>放在菜单栏。</h1>
           <p class="lede">QuickTodo 是一个简单的待办工具。它常驻在菜单栏，鼠标移入就展开；用截止日期、重要程度、标签和进度把事理清楚。数据留在本机，同步也可以用自己的服务器。</p>
           <div class="hero-actions">
             <a class="btn primary" data-download href="/download/QuickTodo-1.4.0.dmg">下载 macOS 版 <span class="arrow" aria-hidden="true">↓</span></a>
+            <a class="btn" data-download-win href="/download/QuickTodo-1.4.0-win-x64.zip">下载 Windows 版 <span class="arrow" aria-hidden="true">↓</span></a>
             <a class="btn" href="/app">打开网页版 <span aria-hidden="true">→</span></a>
             <span class="version-label">v<span data-version>1.4.0</span></span>
           </div>
@@ -152,7 +153,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
         <article class="feature"><span class="fnum">01</span><h3>菜单栏浮窗</h3><p>鼠标移入展开，移开自动收起；也可以固定在桌面浮窗。窗口统一 420 × 540。</p></article>
         <article class="feature"><span class="fnum">02</span><h3>六种视图</h3><p>按截止、重要、时间、完成、标签、归档查看。已完成只出现在「完成」视图。</p></article>
         <article class="feature"><span class="fnum">03</span><h3>标签与进度</h3><p>标题里写 <code>#标签</code>；点标题展开进度清单。每个任务都可以有子步骤。</p></article>
-        <article class="feature"><span class="fnum">04</span><h3>只读分享</h3><p>每条待办可生成 7 天有效的只读链接。对方打开后可以一键导入 macOS App。</p></article>
+        <article class="feature"><span class="fnum">04</span><h3>只读分享</h3><p>每条待办可生成 7 天有效的只读链接。对方打开后可以一键导入 QuickTodo 客户端。</p></article>
         <article class="feature"><span class="fnum">05</span><h3>自托管同步</h3><p>服务端只有一个 Python 文件，无第三方依赖。数据按用户名存成 JSON，可选开启。</p></article>
         <article class="feature"><span class="fnum">06</span><h3>一键更新</h3><p>启动时检查更新，也可以在「设置 → 关于」里手动检查。确认后下载、校验并重启。</p></article>
       </div>
@@ -175,6 +176,21 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
           <small>打开 .dmg 后，把 QuickTodo 拖到 Applications<br>首次打开如提示，可右键 → 打开</small>
         </div>
       </div>
+
+      <div class="panel download-panel" id="download-windows" style="margin-top:18px">
+        <div>
+          <p class="eyebrow">Download · Windows</p>
+          <h2>QuickTodo for Windows</h2>
+          <p class="dl-meta">版本 <span data-version>1.4.0</span> · Windows 10/11 x64 · .zip · 约 40 MB</p>
+          <p class="dl-notes">原生 Windows 客户端，界面与 mac 版一致：420 × 540 浮窗、悬停收起展开、六种视图、进度清单、自动标签规则。点系统托盘图标弹出待办窗口，支持 quicktodo:// 分享导入。</p>
+          <p class="sha">SHA-256 <code id="release-sha-win">598e50c627fa397a4edcfcbf22cc17f6c61f66982ec43d29d3385d5aae64948b</code></p>
+        </div>
+        <div class="dl-side">
+          <a class="btn primary" data-download-win href="/download/QuickTodo-1.4.0-win-x64.zip">下载 Windows 版 .zip <span class="arrow" aria-hidden="true">↓</span></a>
+          <a class="btn" href="https://6wenhao.github.io/QuickTodo/#quickstart">安装步骤</a>
+          <small>解压后双击 QuickTodo.exe（自包含，无需安装 .NET）<br>支持 Windows 10 / 11 x64</small>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -183,7 +199,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
       <p class="eyebrow">Start</p>
       <h2>三步开始。</h2>
       <ol class="flow">
-        <li><b>下载并打开</b>打开 .dmg，把 QuickTodo 拖到 Applications，再从应用程序文件夹打开。它会待在菜单栏。</li>
+        <li><b>下载并打开</b>macOS：打开 .dmg，把 QuickTodo 拖到 Applications；Windows：解压 zip 后双击 QuickTodo.exe。它会待在菜单栏 / 系统托盘。</li>
         <li><b>填一个用户名</b>同步地址默认就是本站。第一次启动时填写；不填也能离线使用。</li>
         <li><b>记下第一件事</b>输入标题，选择重要程度和截止日期，按回车。</li>
       </ol>
@@ -195,7 +211,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
       <div class="sync-copy">
         <p class="eyebrow">Sync / Web</p>
         <h2>同步是可选的。<br>服务器在你自己手里。</h2>
-        <p>macOS 客户端、网页版和同步服务端共用同一个用户名。服务端没有账号系统，只有一份按用户名分开的 JSON 数据和一个 Python 脚本。</p>
+        <p>macOS / Windows 客户端、网页版和同步服务端共用同一个用户名。服务端没有账号系统，只有一份按用户名分开的 JSON 数据和一个 Python 脚本。</p>
         <p>网页版在 <a href="/app">/app</a>：输入在 App 里设置的用户名，就能查看和修改同一份待办。</p>
       </div>
       <pre class="terminal" aria-label="服务端启动示例"><span class="comment"># 只需要 Python 3 标准库</span>
@@ -213,7 +229,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
       <div class="links">
         <a href="https://6wenhao.github.io/QuickTodo/"><span>DOCS</span><b>完整文档 <span aria-hidden="true">↗</span></b><small>功能、API、部署与更新日志</small></a>
         <a href="/app"><span>WEB</span><b>网页版 <span aria-hidden="true">→</span></b><small>不用安装，填写用户名即可使用</small></a>
-        <a href="https://github.com/6WENHAO/QuickTodo"><span>SOURCE</span><b>GitHub 源码 <span aria-hidden="true">↗</span></b><small>Swift 客户端、服务端与文档</small></a>
+        <a href="https://github.com/6WENHAO/QuickTodo"><span>SOURCE</span><b>GitHub 源码 <span aria-hidden="true">↗</span></b><small>macOS / Windows 客户端、服务端与文档</small></a>
       </div>
     </div>
   </section>
@@ -221,7 +237,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
 
 <footer>
   <div class="wrap footer-inner">
-    <span>QuickTodo · macOS 菜单栏待办</span>
+    <span>QuickTodo · macOS / Windows 待办</span>
     <span class="footer-links"><a href="https://6wenhao.github.io/QuickTodo/">文档</a><a href="/api/update">更新清单</a><a href="https://github.com/6WENHAO/QuickTodo">GitHub</a></span>
   </div>
 </footer>
@@ -240,10 +256,16 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
       a.href = dmg || ('/download/QuickTodo-' + info.version + '.dmg');
       a.setAttribute('download', dmg ? (dmg.split('/').pop() || 'QuickTodo.dmg') : ('QuickTodo-' + info.version + '.dmg'));
     });
+    var win = info.windows || ('/download/QuickTodo-' + info.version + '-win-x64.zip');
+    document.querySelectorAll('[data-download-win]').forEach(function (a) {
+      a.href = win;
+      a.setAttribute('download', win.split('/').pop() || ('QuickTodo-' + info.version + '-win-x64.zip'));
+    });
+    if (info.windowsSha256) setText('#release-sha-win', info.windowsSha256);
     if (info.dmgSha256 || info.sha256) setText('#release-sha', info.dmgSha256 || info.sha256);
     if (info.notes) setText('#release-notes', info.notes);
   }
-  var fallback = { version: '1.4.0', dmg: '/download/QuickTodo-1.4.0.dmg', dmgSha256: '15183a5f833dba768d9bfbac1ec3df475493e2b8d6ba2ee94513395a9074281e' };
+  var fallback = { version: '1.4.0', dmg: '/download/QuickTodo-1.4.0.dmg', dmgSha256: '15183a5f833dba768d9bfbac1ec3df475493e2b8d6ba2ee94513395a9074281e', windows: '/download/QuickTodo-1.4.0-win-x64.zip', windowsSha256: '598e50c627fa397a4edcfcbf22cc17f6c61f66982ec43d29d3385d5aae64948b' };
   fetch('/api/update', { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw 0; return r.json(); })
     .then(setDownload).catch(function () { setDownload(fallback); });
