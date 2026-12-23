@@ -10,9 +10,9 @@
     <AssemblyName>QuickTodo</AssemblyName>
     <RootNamespace>QuickTodo.Windows</RootNamespace>
     <!-- 与 mac 版 1.4.0 对齐 -->
-    <Version>1.4.1</Version>
-    <FileVersion>1.4.1.0</FileVersion>
-    <AssemblyVersion>1.4.1.0</AssemblyVersion>
+    <Version>1.4.2</Version>
+    <FileVersion>1.4.2.0</FileVersion>
+    <AssemblyVersion>1.4.2.0</AssemblyVersion>
     <Product>QuickTodo 快速待办</Product>
     <ApplicationIcon>Resources\AppIcon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

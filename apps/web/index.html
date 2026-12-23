@@ -121,7 +121,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
           <p class="lede">QuickTodo 是一个简单的待办工具。它常驻在菜单栏，鼠标移入就展开；用截止日期、重要程度、标签和进度把事理清楚。数据留在本机，同步也可以用自己的服务器。</p>
           <div class="hero-actions">
             <a class="btn primary" data-download href="/download/QuickTodo-1.4.0.dmg">下载 macOS 版 <span class="arrow" aria-hidden="true">↓</span></a>
-            <a class="btn" data-download-win href="/download/QuickTodo-1.4.1-win-x64.zip">下载 Windows 版 <span class="arrow" aria-hidden="true">↓</span></a>
+            <a class="btn" data-download-win href="/download/QuickTodo-1.4.2-win-x64.zip">下载 Windows 版 <span class="arrow" aria-hidden="true">↓</span></a>
             <a class="btn" href="/app">打开网页版 <span aria-hidden="true">→</span></a>
             <span class="version-label">v<span data-version>1.4.0</span></span>
           </div>
@@ -181,12 +181,12 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
         <div>
           <p class="eyebrow">Download · Windows</p>
           <h2>QuickTodo for Windows</h2>
-          <p class="dl-meta">版本 <span data-win-version>1.4.1</span> · Windows 10/11 x64 · .zip · 约 43 MB</p>
+          <p class="dl-meta">版本 <span data-win-version>1.4.2</span> · Windows 10/11 x64 · .zip · 约 43 MB</p>
           <p class="dl-notes">原生 Windows 客户端，界面与 mac 版一致：420 × 540 浮窗、悬停收起展开、六种视图、进度清单、自动标签规则。点系统托盘图标弹出待办窗口，支持 quicktodo:// 分享导入。首次安装用全量包（含 .NET 运行时）；之后更新只需约 10 MB 的更新包，不再下载运行时。</p>
-          <p class="sha">SHA-256 <code id="release-sha-win">027bb5c546fda10bcc6c26d128ef5139096e024768eb7578e14aca18174cf64b</code></p>
+          <p class="sha">SHA-256 <code id="release-sha-win">862f49993c057d4b01bc9922b12c0fa93c64f29bb702be1bc4d11d99d9a9174f</code></p>
         </div>
         <div class="dl-side">
-          <a class="btn primary" data-download-win href="/download/QuickTodo-1.4.1-win-x64.zip">下载 Windows 版 .zip <span class="arrow" aria-hidden="true">↓</span></a>
+          <a class="btn primary" data-download-win href="/download/QuickTodo-1.4.2-win-x64.zip">下载 Windows 版 .zip <span class="arrow" aria-hidden="true">↓</span></a>
           <a class="btn" href="https://6wenhao.github.io/QuickTodo/#quickstart">安装步骤</a>
           <small>解压后双击 QuickTodo.exe（全量包已含 .NET 运行时）<br>以后在 设置 → 关于 → 检查更新… 一键升级（约 10 MB）</small>
         </div>
@@ -266,7 +266,7 @@ footer{border-top:1px solid var(--line);margin-top:70px;padding:26px 0 44px;colo
     if (info.dmgSha256 || info.sha256) setText('#release-sha', info.dmgSha256 || info.sha256);
     if (info.notes) setText('#release-notes', info.notes);
   }
-  var fallback = { version: '1.4.0', dmg: '/download/QuickTodo-1.4.0.dmg', dmgSha256: '15183a5f833dba768d9bfbac1ec3df475493e2b8d6ba2ee94513395a9074281e', windows: '/download/QuickTodo-1.4.1-win-x64.zip', windowsSha256: '027bb5c546fda10bcc6c26d128ef5139096e024768eb7578e14aca18174cf64b', windowsVersion: '1.4.1' };
+  var fallback = { version: '1.4.0', dmg: '/download/QuickTodo-1.4.0.dmg', dmgSha256: '15183a5f833dba768d9bfbac1ec3df475493e2b8d6ba2ee94513395a9074281e', windows: '/download/QuickTodo-1.4.2-win-x64.zip', windowsSha256: '862f49993c057d4b01bc9922b12c0fa93c64f29bb702be1bc4d11d99d9a9174f', windowsVersion: '1.4.2' };
   fetch('/api/update', { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw 0; return r.json(); })
     .then(setDownload).catch(function () { setDownload(fallback); });

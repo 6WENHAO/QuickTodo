@@ -32,6 +32,7 @@ public sealed class Controller
     private bool _firstRebuild = true;
     private DispatcherTimer? _updateTimer;
     private int? _popupAnchorX;
+    private bool _menuOpen;
 
     public PanelWindow Window { get; private set; } = null!;
     public RootView Root { get; private set; } = null!;
@@ -108,6 +109,8 @@ public sealed class Controller
 
         if (Environment.GetEnvironmentVariable("QT_DEV_OPEN") == "settings")
             DispatcherTimer.RunOnce(() => OpenSettings(), TimeSpan.FromMilliseconds(800));
+        if (double.TryParse(Environment.GetEnvironmentVariable("QT_DEV_HOVER"), out var devHoverSec) && devHoverSec > 0)
+            DispatcherTimer.RunOnce(() => SetHovered(true), TimeSpan.FromSeconds(devHoverSec));
         Diag.Log("startup complete");
     }
 
@@ -193,6 +196,7 @@ public sealed class Controller
     public void SetHovered(bool value)
     {
         if (_hovered == value) return;
+        if (!value && _menuOpen) return; // 菜单弹出时鼠标会「离开」窗口，不能因此收起
         var before = ChromeVisible;
         _hovered = value;
         if (before == ChromeVisible) return;
@@ -304,6 +308,7 @@ public sealed class Controller
 
     public void OnWindowDeactivated()
     {
+        if (_menuOpen) return; // 弹出菜单抢走了激活状态
         if (P.FloatingWindow) return;
         if (_popupActive && !_settingsShowing) HidePopup();
     }
@@ -604,6 +609,12 @@ public sealed class Controller
         menu.Items.Add(edit);
         menu.Items.Add(share);
         menu.Items.Add(archive);
+        _menuOpen = true;
+        menu.Closed += (_, _) =>
+        {
+            _menuOpen = false;
+            if (!Window.IsPointerOver) SetHovered(false);
+        };
         menu.ShowAt(anchor);
     }
 

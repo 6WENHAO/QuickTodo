@@ -306,7 +306,19 @@ public sealed class RootView : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        return availableSize;
+        // 手动 Arrange 布局：必须在这里把子控件按当前宽度 measure。
+        // 否则窗口宽度变化（如收起 60 → 展开 420）后，子控件仍用旧约束 → 标题会被按 20px 宽换行（一字一行）。
+        var w = double.IsInfinity(availableSize.Width) ? 420 : availableSize.Width;
+        var h = double.IsInfinity(availableSize.Height) ? 540 : availableSize.Height;
+        var show = _c.ChromeVisible;
+        foreach (var child in Children)
+        {
+            if (ReferenceEquals(child, _scroll)) continue;
+            if (!child.IsVisible) continue;
+            child.Measure(new Size(w, h));
+        }
+        _scroll.Measure(new Size(Math.Max(0, w - 12), Math.Max(1, h - (show ? 192 : 12))));
+        return new Size(w, h);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
