@@ -13,3 +13,8 @@ server/sync-server.json.migrated*
 
 # macOS
 .DS_Store
+
+# Windows
+apps/windows/src/QuickTodo.Windows/bin/
+apps/windows/src/QuickTodo.Windows/obj/
+apps/windows/dist/

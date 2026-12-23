@@ -236,6 +236,22 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
 .share-urlrow input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:12px var(--mono);background:var(--panel);color:var(--ink)}
 .share-expiry{font-size:12px;color:var(--muted);margin:10px 0 14px}
 .share-preview{font-size:12.5px}
+.tag-rule-help{font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 16px}
+.tag-rule-list{border-top:1px solid var(--line);margin:0 0 12px;max-height:360px;overflow:auto}
+.tag-rule-empty{font-size:12.5px;color:var(--faint);padding:22px 0;text-align:center}
+.tag-rule-row{padding:12px 0 10px;border-bottom:1px solid var(--line)}
+.tag-rule-main{display:grid;grid-template-columns:.72fr 1.28fr;gap:10px}
+.tag-rule-field{display:block;min-width:0}
+.tag-rule-field span{display:block;font:10px var(--mono);color:var(--muted);letter-spacing:.03em;margin:0 0 4px}
+.tag-rule-field input{width:100%;min-width:0;border:1px solid var(--line2);border-radius:7px;padding:7px 9px;font-size:13px;color:var(--ink);background:var(--surface);outline:none}
+.tag-rule-field input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(0,108,88,.1)}
+.tag-rule-foot{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--muted)}
+.tag-rule-foot>span{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.tag-rule-check{display:inline-flex;align-items:center;gap:4px}
+.tag-rule-check input{accent-color:var(--green)}
+.tag-rule-remove{margin-left:auto;border:0;background:transparent;color:var(--red);font-size:11.5px;padding:2px 0}
+.tag-rule-remove:hover{text-decoration:underline}
+@media(max-width:620px){.tag-rule-main{grid-template-columns:1fr}}
 @media(max-width:1080px){.content{padding:32px 24px 80px}.topbar{padding:10px 24px}.searchbox{width:220px}}
 @media(max-width:900px){
   .app{display:block}
@@ -344,6 +360,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
           <button id="clearSearch" class="searchclear" type="button" hidden aria-label="清空搜索">×</button>
           <kbd>/</kbd>
         </div>
+        <button id="tagRulesBtn" class="btn" type="button" title="自动标签规则" aria-label="自动标签规则">标签规则</button>
         <button id="refreshBtn" class="btn" type="button" title="从服务器重新读取">刷新</button>
         <button class="btn primary" id="newTaskBtn" type="button" aria-label="新建待办" title="新建待办">＋ <span class="newlabel">新建待办</span></button>
         <button id="switchUserTop" class="btn mobile-only" type="button">切换用户</button>
@@ -457,6 +474,23 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   </div>
 </dialog>
 
+<dialog id="tagRulesDialog" class="modal" aria-labelledby="tagRulesTitle">
+  <div class="modal-head">
+    <div><p class="eyebrow">AUTO TAG</p><h2 id="tagRulesTitle">自动标签规则</h2></div>
+    <button type="button" class="modal-close" id="tagRulesCloseTop" aria-label="关闭">×</button>
+  </div>
+  <div class="modal-body">
+    <p class="tag-rule-help">录入标签和匹配词。新增或编辑待办（含步骤）时，匹配到字符就自动补上标签。匹配词用逗号分隔，不区分大小写；匹配位置可多选。</p>
+    <div id="tagRuleRows" class="tag-rule-list"></div>
+    <button class="btn" id="tagRuleAdd" type="button">＋ 添加规则</button>
+    <p id="tagRuleError" class="form-error" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn" id="tagRulesCancel" type="button">取消</button>
+      <button class="btn primary" id="tagRulesSave" type="button">保存并应用</button>
+    </div>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -492,7 +526,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     user: '', tasks: [], view: 'deadline', tag: null, query: '',
     loading: false, saving: false, saveError: null, lastSync: null, writeVersion: 0, loadSeq: 0,
     openSteps: new Set(), closedGroups: new Set(),
-    edit: null, shareId: null, shareSeq: 0
+    edit: null, shareId: null, shareSeq: 0, tagRules: [], tagRulesAt: 0, tagDraft: []
   };
   try { var savedView = localStorage.getItem('quicktodo.view'); if (VIEW_MAP[savedView]) state.view = savedView; } catch (e) {}
 
@@ -566,6 +600,51 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     });
     return tags;
   }
+  function splitTagTerms(raw) {
+    var parts = [String(raw || '')];
+    [',', '，', '、', ';', '；', String.fromCharCode(10), String.fromCharCode(13)].forEach(function (sep) {
+      var next = [];
+      parts.forEach(function (p) { p.split(sep).forEach(function (x) { var v = x.trim(); if (v && next.indexOf(v) < 0) next.push(v); }); });
+      parts = next;
+    });
+    return parts;
+  }
+  function cleanTagRules(raw) {
+    var out = [], seen = {};
+    (Array.isArray(raw) ? raw : []).forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      var tag = String(r.tag || '').trim().replace(/^#+/, '').trim();
+      var terms = (Array.isArray(r.terms) ? r.terms : []).map(function (x) { return String(x).trim(); }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      var fields = Array.isArray(r.fields) ? r.fields.filter(function (x) { return x === 'title' || x === 'progress'; }) : ['title', 'progress'];
+      if (!fields.length) fields = ['title', 'progress'];
+      if (!tag || !terms.length) return;
+      var k = tag.toLowerCase(); if (seen[k]) return; seen[k] = 1;
+      out.push({id: String(r.id || uid()), tag: tag, terms: terms.slice(0, 50), fields: fields});
+    });
+    return out;
+  }
+  function tagRuleMatches(t, rule) {
+    var sep = String.fromCharCode(10), text = '';
+    if (rule.fields.indexOf('title') >= 0) text += (t.title || '') + sep;
+    if (rule.fields.indexOf('progress') >= 0) text += (t.progress || []).map(function (s) { return s.title || ''; }).join(sep);
+    if (!text) return false;
+    var lower = text.toLowerCase();
+    return (rule.terms || []).some(function (term) { return term && lower.indexOf(String(term).toLowerCase()) >= 0; });
+  }
+  function autoTagTask(t) {
+    if (!state.tagRules || !state.tagRules.length) return false;
+    if (!Array.isArray(t.tags)) t.tags = [];
+    var added = false;
+    state.tagRules.forEach(function (r) { if (tagRuleMatches(t, r) && r.tag && t.tags.indexOf(r.tag) < 0) { t.tags.push(r.tag); added = true; } });
+    return added;
+  }
+  function autoTagAll() {
+    var count = 0;
+    state.tasks.forEach(function (t) { if (autoTagTask(t)) { t.updatedAt = nowApple(); count++; } });
+    if (count) { state.writeVersion++; state.saveError = null; render(); scheduleSave(); }
+    return count;
+  }
+
   function uid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     var b = []; for (var i=0;i<16;i++) b.push(Math.floor(Math.random()*256));
@@ -938,7 +1017,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   function addStep(tid, text) {
     var v = text.trim(); if (!v) return;
     state.openSteps.add(tid);
-    mutate(function (draft) { var t = draft.find(function (x) { return x.id === tid; }); if (!t) return; if (!Array.isArray(t.progress)) t.progress = []; t.progress.push({id:uid(), title:v, done:false}); t.updatedAt = nowApple(); });
+    mutate(function (draft) { var t = draft.find(function (x) { return x.id === tid; }); if (!t) return; if (!Array.isArray(t.progress)) t.progress = []; t.progress.push({id:uid(), title:v, done:false}); autoTagTask(t); t.updatedAt = nowApple(); });
   }
   function archiveDone() {
     var n = state.tasks.filter(function (t) { return t.done && !t.archived; }).length;
@@ -992,7 +1071,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(x && x.error ? x.error : '服务器返回 ' + r.status); return x; }); })
       .then(function (data) {
         if (seq !== state.shareSeq) return;
-        var url = location.origin + (data.path || ('/share/' + data.token));
+        var url = (window.__qtShareBase || location.origin) + (data.path || ('/share/' + data.token));
         $('shareUrl').value = url; $('shareOpen').href = url;
         var ex = new Date(Number(data.expiresAt || 0) * 1000);
         $('shareExpires').textContent = ex.getTime() ? (ex.getMonth()+1) + '月' + ex.getDate() + '日 ' + hm(ex) : '7 天后';
@@ -1030,6 +1109,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     state.loading = true; updateSyncUI();
     if (!silent) setLoginError('');
     try {
+      var srp = fetch('/api/settings?user=' + encodeURIComponent(user), {cache:'no-store'}).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; });
       var r = await fetch('/api/tasks?user=' + encodeURIComponent(user), {cache:'no-store'});
       if (!r.ok) throw new Error('服务器返回 ' + r.status);
       var data = await r.json();
@@ -1037,10 +1117,17 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
         if (seq === state.loadSeq) { state.loading = false; updateSyncUI(); }
         return;
       }
+      var sd = await srp;
       state.tasks = normAll(data.tasks); state.user = user; state.loading = false;
       state.lastSync = new Date(); state.saveError = null;
+      if (sd) {
+        var newRules = cleanTagRules(sd.tagRules);
+        var rulesChanged = JSON.stringify(newRules) !== JSON.stringify(state.tagRules);
+        state.tagRules = newRules; state.tagRulesAt = Number(sd.updatedAt) || 0;
+        if (rulesChanged) autoTagAll();
+      }
       try { localStorage.setItem('quicktodo.username', user); } catch (e) {}
-      rememberUrl(user); showApp(); render(); updateSyncUI();
+      rememberUrl(user); showApp(); render(); updateSyncUI(); notifyDesktop();
     } catch (err) {
       state.loading = false;
       var m = (err && err.message) ? err.message : '无法连接服务器';
@@ -1056,9 +1143,79 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
   function switchUser() {
     state.user = ''; state.tasks = []; state.query = ''; state.tag = null; state.saveError = null; state.lastSync = null;
     state.loadSeq++; state.writeVersion = 0; state.loading = false;
+    state.tagRules = []; state.tagRulesAt = 0; state.tagDraft = [];
+    if ($('tagRulesDialog').open) $('tagRulesDialog').close();
     try { localStorage.removeItem('quicktodo.username'); } catch (e) {}
     $('searchInput').value = ''; $('clearSearch').hidden = true; $('list').textContent = ''; $('empty').hidden = true;
-    showLogin();
+    showLogin(); notifyDesktop();
+  }
+
+  function renderTagRuleEditor() {
+    var host = $('tagRuleRows'); host.textContent = '';
+    if (!state.tagDraft.length) { host.appendChild(el('div', 'tag-rule-empty', '还没有规则。点「添加规则」录入第一个自动标签。')); return; }
+    state.tagDraft.forEach(function (r, index) {
+      var row = el('div', 'tag-rule-row'); row.dataset.id = r.id;
+      var main = el('div', 'tag-rule-main');
+      var lf1 = el('label', 'tag-rule-field'); lf1.appendChild(el('span', '', '标签'));
+      var ti = document.createElement('input'); ti.type = 'text'; ti.className = 'tag-rule-tag'; ti.value = r.tag || ''; ti.placeholder = '例：工作'; ti.maxLength = 60; lf1.appendChild(ti);
+      var lf2 = el('label', 'tag-rule-field'); lf2.appendChild(el('span', '', '匹配词（逗号分隔）'));
+      var tf = document.createElement('input'); tf.type = 'text'; tf.className = 'tag-rule-terms'; tf.value = (r.terms || []).join(', '); tf.placeholder = '会议, 项目, 客户'; tf.maxLength = 1000; lf2.appendChild(tf);
+      main.appendChild(lf1); main.appendChild(lf2); row.appendChild(main);
+      var foot = el('div', 'tag-rule-foot'); foot.appendChild(el('span', '', '匹配位置'));
+      var tl = el('label', 'tag-rule-check'); var tc = document.createElement('input'); tc.type = 'checkbox'; tc.dataset.field = 'title'; tc.checked = (r.fields || []).indexOf('title') >= 0; tl.appendChild(tc); tl.appendChild(document.createTextNode('标题')); foot.appendChild(tl);
+      var sl = el('label', 'tag-rule-check'); var sc = document.createElement('input'); sc.type = 'checkbox'; sc.dataset.field = 'progress'; sc.checked = (r.fields || []).indexOf('progress') >= 0; sl.appendChild(sc); sl.appendChild(document.createTextNode('进度步骤')); foot.appendChild(sl);
+      var rm = el('button', 'tag-rule-remove', '移除'); rm.type = 'button'; rm.dataset.ruleRemove = String(index); foot.appendChild(rm);
+      row.appendChild(foot); host.appendChild(row);
+    });
+  }
+  function readTagRuleEditor() {
+    var rows = document.querySelectorAll('#tagRuleRows .tag-rule-row'), out = [];
+    Array.prototype.forEach.call(rows, function (row) {
+      var fields = [];
+      if (row.querySelector('input[data-field="title"]').checked) fields.push('title');
+      if (row.querySelector('input[data-field="progress"]').checked) fields.push('progress');
+      out.push({id: row.dataset.id || uid(), tag: row.querySelector('.tag-rule-tag').value.trim(), terms: splitTagTerms(row.querySelector('.tag-rule-terms').value), fields: fields});
+    });
+    return out;
+  }
+  function openTagRulesDialog() {
+    state.tagDraft = cleanTagRules(state.tagRules).map(function (r) { return {id: r.id, tag: r.tag, terms: r.terms.slice(), fields: r.fields.slice()}; });
+    $('tagRuleError').textContent = '';
+    renderTagRuleEditor();
+    $('tagRulesDialog').showModal();
+  }
+  function addTagRuleDraft() {
+    state.tagDraft = readTagRuleEditor();
+    state.tagDraft.push({id: uid(), tag: '', terms: [], fields: ['title', 'progress']});
+    renderTagRuleEditor();
+    var ins = document.querySelectorAll('#tagRuleRows .tag-rule-tag'); if (ins.length) ins[ins.length - 1].focus();
+  }
+  async function saveTagRulesDialog() {
+    var raw = readTagRuleEditor();
+    if (!raw.length) { $('tagRuleError').textContent = '至少录入一条规则。'; return; }
+    var rules = [], seen = {};
+    for (var i = 0; i < raw.length; i++) {
+      var tag = String(raw[i].tag || '').trim().replace(/^#+/, '').trim();
+      var terms = raw[i].terms || [], fields = raw[i].fields || [];
+      if (!tag) { $('tagRuleError').textContent = '请填写第 ' + (i + 1) + ' 条规则的标签名。'; return; }
+      if (!terms.length) { $('tagRuleError').textContent = '请为「' + tag + '」至少填写一个匹配词。'; return; }
+      if (!fields.length) { $('tagRuleError').textContent = '请为「' + tag + '」选择标题或进度步骤。'; return; }
+      if (seen[tag.toLowerCase()]) { $('tagRuleError').textContent = '标签名重复：' + tag; return; }
+      seen[tag.toLowerCase()] = 1;
+      rules.push({id: raw[i].id || uid(), tag: tag, terms: terms, fields: fields});
+    }
+    $('tagRuleError').textContent = ''; $('tagRulesSave').disabled = true;
+    try {
+      var at = Math.max(Date.now() / 1000, (state.tagRulesAt || 0) + 0.001);
+      var res = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({user: state.user, tagRules: rules, updatedAt: at})});
+      var data = await res.json().catch(function () { return null; });
+      if (!res.ok) throw new Error((data && data.error) || '服务器返回 ' + res.status);
+      state.tagRules = cleanTagRules(data.tagRules); state.tagRulesAt = Number(data.updatedAt) || at; state.tagDraft = [];
+      $('tagRulesDialog').close();
+      var count = autoTagAll();
+      showToast(count ? ('已保存 ' + state.tagRules.length + ' 条规则，为 ' + count + ' 条待办补上标签') : ('已保存 ' + state.tagRules.length + ' 条自动标签规则'));
+    } catch (err) { $('tagRuleError').textContent = '保存失败：' + (err && err.message ? err.message : '无法连接服务器'); }
+    finally { $('tagRulesSave').disabled = false; }
   }
 
   function bindEvents() {
@@ -1083,6 +1240,7 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       var impB = $('newImportance').querySelector('button[aria-pressed="true"]'), imp = impB ? Number(impB.dataset.val) : 1;
       var now = nowApple();
       var task = {id:uid(), title:p.title, deadline:appleFromDateInput($('newDeadline').value), importance:imp, done:false, createdAt:now, tags:p.tags, completedAt:null, progress:[], archived:false, archivedAt:null, updatedAt:now};
+      autoTagTask(task);
       mutate(function (draft) { draft.push(task); });
       $('newTitle').value = ''; $('newDeadline').value = '';
       Array.prototype.forEach.call($('newImportance').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', x.dataset.val === '1' ? 'true' : 'false'); });
@@ -1128,13 +1286,21 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
       if (!p.title) { $('editError').textContent = '标题不能为空'; $('editTitle').focus(); return; }
       var imp = state.edit.importance, deadline = appleFromDateInput($('editDeadline').value);
       var progress = state.edit.progress.map(function (s) { return {id:s.id, title:s.title, done:!!s.done}; });
-      mutate(function (draft) { var t = draft.find(function (x) { return x.id === id; }); if (!t) return; t.title=p.title; t.tags=p.tags; t.importance=imp; t.deadline=deadline; t.progress=progress; t.updatedAt=nowApple(); });
+      mutate(function (draft) { var t = draft.find(function (x) { return x.id === id; }); if (!t) return; t.title=p.title; t.tags=p.tags; t.importance=imp; t.deadline=deadline; t.progress=progress; autoTagTask(t); t.updatedAt=nowApple(); });
       state.edit = null; $('editDialog').close(); showToast('已保存修改');
     });
     $('shareClose').addEventListener('click', function () { $('shareDialog').close(); });
     $('shareCloseTop').addEventListener('click', function () { $('shareDialog').close(); });
     $('shareDialog').addEventListener('close', function () { state.shareSeq++; state.shareId = null; });
     $('copyShare').addEventListener('click', copyShareUrl);
+    $('tagRulesBtn').addEventListener('click', openTagRulesDialog);
+    $('tagRulesCloseTop').addEventListener('click', function () { $('tagRulesDialog').close(); });
+    $('tagRulesCancel').addEventListener('click', function () { $('tagRulesDialog').close(); });
+    $('tagRuleAdd').addEventListener('click', addTagRuleDraft);
+    $('tagRuleRows').addEventListener('click', function (e) { var b = e.target.closest('[data-rule-remove]'); if (!b) return; var rs = readTagRuleEditor(); rs.splice(Number(b.dataset.ruleRemove), 1); state.tagDraft = rs; renderTagRuleEditor(); });
+    $('tagRulesSave').addEventListener('click', saveTagRulesDialog);
+    $('tagRulesDialog').addEventListener('click', function (e) { if (e.target === $('tagRulesDialog')) $('tagRulesDialog').close(); });
+    $('tagRulesDialog').addEventListener('close', function () { state.tagDraft = []; $('tagRuleError').textContent = ''; });
     document.addEventListener('keydown', function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       var t = e.target, tag = (t && t.tagName) || '';
@@ -1159,6 +1325,71 @@ dialog.modal::backdrop{background:rgba(8,28,23,.44);backdrop-filter:blur(3px)}
     if (a && a.matches && a.matches('input,textarea,select,[contenteditable="true"]')) return;
     loadTasks(state.user, true);
   }, 20000);
+
+  // ---- 桌面客户端桥接（开始）----
+  // 仅 QuickTodo Windows 桌面客户端会用到：宿主通过 WebView2 注入 __qtShareBase，
+  // 并 postMessage {source:'quicktodo-desktop', type:'import', link} 唤起导入。
+  // 普通网页环境下没有宿主消息，这段代码不会被触发，对网页版零影响。
+  function desktopPost(msg) {
+    try { if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(msg); } catch (e) {}
+  }
+  function notifyDesktop() {
+    desktopPost({ source: 'quicktodo-web', type: 'state', user: state.user || '' });
+  }
+  function bridgeYmdToApple(s) {
+    if (!s) return null;
+    var p = String(s).split('-').map(Number);
+    if (p.length !== 3 || p.some(function (x) { return isNaN(x); })) return null;
+    return toApple(new Date(p[0], p[1] - 1, p[2]));
+  }
+  function bridgeYmdhmToApple(s) {
+    if (!s) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(String(s));
+    if (!m) return null;
+    return toApple(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])));
+  }
+  async function importFromShareLink(link) {
+    var m = /\/share\/([A-Za-z0-9_-]+)/.exec(String(link || ''));
+    if (!m) { showToast('分享链接无法识别', true); return; }
+    if (!state.user) {
+      showLogin(); setLoginError('请先输入用户名，再导入分享');
+      showToast('请先输入用户名，再导入分享', true);
+      return;
+    }
+    try {
+      var r = await fetch('/api/share/' + encodeURIComponent(m[1]), { cache: 'no-store' });
+      var data = await r.json().catch(function () { return null; });
+      if (!r.ok) throw new Error((data && data.error) || '分享链接已失效或过期（' + r.status + '）');
+      var snap = data && data.task;
+      if (!snap || !snap.title) throw new Error('分享内容无法识别');
+      var impLabels = ['高', '中', '低'];
+      var imp = impLabels.indexOf(snap.importance);
+      var now = nowApple();
+      var task = {
+        id: uid(), title: snap.title,
+        deadline: bridgeYmdToApple(snap.deadline),
+        importance: imp >= 0 ? imp : 1,
+        done: !!snap.done, createdAt: now, tags: (snap.tags || []).slice(0, 50),
+        completedAt: snap.done ? bridgeYmdhmToApple(snap.completedAt) : null,
+        progress: (snap.progress || []).map(function (s) { return { id: uid(), title: s.title || '', done: !!s.done }; }),
+        archived: false, archivedAt: null, updatedAt: now
+      };
+      autoTagTask(task);
+      mutate(function (draft) { draft.push(task); });
+      if (task.done) { state.view = 'completed'; state.tag = null; }
+      else if (state.view === 'completed' || state.view === 'archived') { state.view = 'deadline'; state.tag = null; }
+      render();
+      showToast('已导入「' + task.title + '」');
+    } catch (err) {
+      showToast('导入失败：' + (err && err.message ? err.message : '无法连接服务器'), true);
+    }
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.source !== 'quicktodo-desktop' || d.type !== 'import') return;
+    importFromShareLink(d.link);
+  });
+  // ---- 桌面客户端桥接（结束）----
 })();
 </script>
 </body>

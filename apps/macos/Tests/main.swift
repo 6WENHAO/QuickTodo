@@ -458,7 +458,7 @@ precondition(NSApp.windows.filter { $0.isVisible }.count == visibleBeforeSetting
 precondition(panel.frame.size == NSSize(width: 420, height: 540))
 precondition(delegate.prefs.dimensions == NSSize(width: 420, height: 540))
 let embTabs = walkViews(panel.contentView!).compactMap { $0 as? NSSegmentedControl }.first!
-precondition(embTabs.segmentCount == 5 && embTabs.label(forSegment: 2) == "浮窗" && embTabs.label(forSegment: 4) == "关于")
+precondition(embTabs.segmentCount == 6 && embTabs.label(forSegment: 2) == "浮窗" && embTabs.label(forSegment: 4) == "标签" && embTabs.label(forSegment: 5) == "关于")
 precondition(walkViews(panel.contentView!).compactMap { $0 as? NSSlider }.contains { $0.maxValue == 20 })
 let embeddedGuide = walkViews(panel.contentView!).compactMap { $0 as? NSButton }.first { $0.title.contains("部署指南") }!
 _ = embeddedGuide.sendAction(embeddedGuide.action!, to: embeddedGuide.target)
@@ -471,3 +471,15 @@ precondition(settingsBack.toolTip == "返回待办")
 _ = settingsBack.sendAction(settingsBack.action!, to: settingsBack.target)
 precondition(panel.contentView === delegate.root && panel.isVisible)
 print("EMBEDDED SETTINGS TEST: PASS")
+
+// --- 自动标签规则 ---
+let autoRuleWork = TagRule(tag: "工作", terms: ["会议", "项目"], fields: ["title", "progress"])
+let autoRuleProgress = TagRule(tag: "进度", terms: ["清单"], fields: ["progress"])
+precondition(qtAutoTagNames(title: "准备会议材料", progress: [], rules: [autoRuleWork]).contains("工作"))
+precondition(qtAutoTagNames(title: "普通任务", progress: [ProgressStep(title: "整理清单")], rules: [autoRuleWork, autoRuleProgress]).contains("进度"))
+precondition(!qtAutoTagNames(title: "普通任务", progress: [ProgressStep(title: "整理清单")], rules: [autoRuleWork]).contains("工作"))
+precondition(qtAutoTagNames(title: "Project Review", progress: [], rules: [TagRule(tag: "英文", terms: ["project"], fields: ["title"])]).contains("英文"))
+precondition(qtAutoTagNames(title: "整理会议纪要", progress: [], rules: [TagRule(tag: "工作", terms: ["会议"], fields: ["title", "progress"])]).contains("工作"))
+precondition(qtNormalizeTagRules([autoRuleWork, TagRule(tag: "工作", terms: ["其他"], fields: ["title"])]).count == 1)
+precondition(qtNormalizeTagRules([TagRule(tag: "无效", terms: ["x"], fields: [])]).isEmpty)
+print("AUTO TAG RULES TEST: PASS")

@@ -2,12 +2,12 @@ import Foundation
 import CryptoKit
 
 enum AppVersion {
-    static let fallback = "1.3.4"
+    static let fallback = "1.4.0"
     static var current: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? fallback
     }
     static var build: String {
-        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "8"
+        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "9"
     }
     static func isNewer(_ candidate: String, than current: String) -> Bool {
         let a = parts(candidate), b = parts(current)

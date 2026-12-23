@@ -15,7 +15,7 @@
     <span class="brand-text">QuickTodo <small>文档</small></span>
   </a>
   <div class="top-actions">
-    <span class="version-pill">v1.3.4</span>
+    <span class="version-pill">v1.4.0</span>
     <a class="top-link" href="https://github.com/6WENHAO/QuickTodo">GitHub</a>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色模式">◐</button>
   </div>
@@ -65,7 +65,7 @@
       <h1>把下一步，放在最顺手的地方。</h1>
       <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 原生浮窗、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、一键导入和自动更新。</p>
       <div class="hero-actions">
-        <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.3.4.dmg">下载 macOS 1.3.4</a>
+        <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.4.0.dmg">下载 macOS 1.4.0</a>
         <a class="btn" href="https://quicktodo.askhow.top/app">打开网页版</a>
         <a class="btn ghost" href="https://github.com/6WENHAO/QuickTodo">GitHub 源码</a>
       </div>
@@ -74,7 +74,7 @@
         <figcaption>macOS 版内置浮窗，鼠标移入展开完整界面。</figcaption>
       </figure>
       <div class="fact-row">
-        <div><strong>1.3.4</strong><span>macOS 当前版本</span></div>
+        <div><strong>1.4.0</strong><span>macOS 当前版本</span></div>
         <div><strong>420 × 540</strong><span>统一窗口尺寸</span></div>
         <div><strong>7 天</strong><span>分享链接默认有效期</span></div>
         <div><strong>Python 3</strong><span>服务端仅用标准库</span></div>
@@ -103,7 +103,7 @@
       <h2>快速开始</h2>
       <h3>macOS</h3>
       <ol class="steps">
-        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.3.4.dmg">QuickTodo-1.3.4.dmg</a>，打开后把 <code>QuickTodo.app</code> 拖到 <code>Applications</code>（应用程序）文件夹。</li>
+        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.4.0.dmg">QuickTodo-1.4.0.dmg</a>，打开后把 <code>QuickTodo.app</code> 拖到 <code>Applications</code>（应用程序）文件夹。</li>
         <li>首次打开会要求输入用户名；同步地址默认是 <code>https://quicktodo.askhow.top</code>。</li>
         <li>应用常驻菜单栏，不占 Dock。鼠标移入浮窗即可展开输入框和待办列表。</li>
         <li>如果 macOS 提示无法验证开发者：右键 App →「打开」。当前构建为 ad-hoc 签名。</li>
@@ -160,6 +160,8 @@
       <pre><button class="copy">复制</button><code>写周报 #工作 #重要</code></pre>
       <p>上面的标题会被拆成标题「写周报」与标签「工作」「重要」。</p>
       <p>新建待办时可选择重要程度和截止日期；编辑时同样可以调整。任务在每台设备之间通过 <code>updatedAt</code> 合并：较新的修改优先。</p>
+      <h3>自动标签规则</h3>
+      <p>在 macOS「设置 → 标签」或网页版顶栏的「标签规则」里，可以预先录入标签、匹配词和要匹配的字段。一个标签可有多个匹配词（逗号分隔、不区分大小写），并可同时勾选「标题」和「进度步骤」。新增、编辑待办或添加步骤时，命中规则就自动补上对应标签；保存规则时可选择应用到现有待办。规则随用户名通过 <code>/api/settings</code> 同步，删除规则不会移除已经加到待办上的标签。</p>
     </section>
 
     <section id="sync">
@@ -207,6 +209,7 @@
         <li>新增、编辑、完成、归档 / 恢复与「归档已完成」；进度清单可勾选、增删；已归档的完成项仍在完成视图可查。</li>
         <li>每条任务可生成 7 天有效的只读分享链接（复用 macOS 端的同一个 <code>/api/share</code>）。</li>
         <li>修改自动保存到同一个 <code>/api/sync</code>，每 20 秒自动刷新；顶部显示同步状态，可切换用户名。</li>
+        <li>自动标签规则：顶栏「标签规则」可设置多个匹配词及匹配字段（标题 / 进度步骤），保存待办时自动补标签。</li>
         <li>响应式布局：桌面为深绿侧边栏 + 主工作区，手机将视图折叠为顶部横向导航。</li>
         <li>打开 <code>/share/&lt;token&gt;</code> 是只读分享页，包含「导入到 QuickTodo」按钮。</li>
       </ul>
@@ -259,6 +262,8 @@ WantedBy=multi-user.target</code></pre>
           <tr><td><code>GET /health</code></td><td><code>{"ok":true,"users":N,"tasks":N}</code></td></tr>
           <tr><td><code>GET /api/tasks?user=…</code></td><td><code>{"tasks":[…],"revision":N}</code></td></tr>
           <tr><td><code>POST /api/sync</code></td><td><code>{"user":"…","tasks":[…]} → {"tasks":[…],"revision":N}</code></td></tr>
+          <tr><td><code>GET /api/settings?user=…</code></td><td><code>{"tagRules":[…],"updatedAt":…}</code></td></tr>
+          <tr><td><code>POST /api/settings</code></td><td><code>{"user":"…","tagRules":[…],"updatedAt":…}</code>；较旧的 updatedAt 不覆盖，返回当前规则</td></tr>
           <tr><td><code>POST /api/share</code></td><td>创建只读分享：<code>task</code> + 可选 <code>expiresInDays</code>（1–365，默认 7）</td></tr>
           <tr><td><code>GET /api/share/&lt;token&gt;</code></td><td>读取分享快照 JSON，供客户端导入</td></tr>
           <tr><td><code>GET /share/&lt;token&gt;</code></td><td>只读 HTML 分享页（含导入按钮）</td></tr>
@@ -267,6 +272,14 @@ WantedBy=multi-user.target</code></pre>
         </tbody>
       </table>
       </div>
+      <h3>自动标签 API</h3>
+      <pre><button class="copy">复制</button><code>GET /api/settings?user=工作账号
+→ {"tagRules":[{"id":"…","tag":"工作","terms":["会议","项目"],"fields":["title","progress"]}],"updatedAt":1797994000.1}
+
+POST /api/settings
+{"user":"工作账号","tagRules":[…],"updatedAt":1797994000.1}
+→ {"tagRules":[…],"updatedAt":1797994000.1}</code></pre>
+      <p>每条规则含 <code>id</code>、<code>tag</code>、<code>terms</code>（匹配词数组）和 <code>fields</code>（<code>title</code> / <code>progress</code>）。服务端会去重校验；<code>updatedAt</code> 小于当前值时不覆盖。</p>
       <h3>分享 API 细节</h3>
       <pre><button class="copy">复制</button><code>POST /api/share
 {
@@ -288,7 +301,7 @@ WantedBy=multi-user.target</code></pre>
 
     <section id="updates">
       <h2>版本与更新</h2>
-      <p>macOS 版本号来自 <code>Info.plist</code> 的 <code>CFBundleShortVersionString</code>（Build 号在 <code>CFBundleVersion</code>），「设置 → 关于」会显示当前版本和 Build。当前是 <strong>v1.3.4</strong>。</p>
+      <p>macOS 版本号来自 <code>Info.plist</code> 的 <code>CFBundleShortVersionString</code>（Build 号在 <code>CFBundleVersion</code>），「设置 → 关于」会显示当前版本和 Build。当前是 <strong>v1.4.0</strong>。</p>
       <ul>
         <li>App 启动 4 秒后检查一次 <code>/api/update</code>，之后每 6 小时检查一次。</li>
         <li>状态栏右键菜单有「检查更新…」可立即检查；「设置 → 关于」里也有「检查更新…」按钮。</li>
@@ -297,11 +310,11 @@ WantedBy=multi-user.target</code></pre>
       </ul>
       <pre><button class="copy">复制</button><code>GET https://your-server/api/update
 {
-  "version": "1.3.4",
-  "url": "/download/QuickTodo-1.3.4.zip",
-  "sha256": "…",
-  "dmg": "/download/QuickTodo-1.3.4.dmg",
-  "dmgSha256": "929210d935ad4df1464c2e46803e5389b8d12b51b73188f20958b090d3b998bb",
+  "version": "1.4.0",
+  "url": "/download/QuickTodo-1.4.0.zip",
+  "sha256": "996c237c695024e6a04b7cbd115f3b7a4517b275bf7d2e98c778156538f3a2c2",
+  "dmg": "/download/QuickTodo-1.4.0.dmg",
+  "dmgSha256": "15183a5f833dba768d9bfbac1ec3df475493e2b8d6ba2ee94513395a9074281e",
   "notes": "更新说明"
 }</code></pre>
     </section>
@@ -312,8 +325,8 @@ WantedBy=multi-user.target</code></pre>
         <li>把 <code>apps/macos/Info.plist</code> 中的 <code>CFBundleShortVersionString</code> 改大（如 1.3.0），<code>CFBundleVersion</code> 加一。</li>
         <li>在仓库根目录运行 <code>./apps/macos/build.sh</code>：它会自检、编译、签名并组装 <code>QuickTodo.app</code>。</li>
         <li>在 <code>apps/macos</code> 下打包并算哈希：
-          <pre><button class="copy">复制</button><code>ditto -c -k --sequesterRsrc --keepParent QuickTodo.app /tmp/QuickTodo-1.3.4.zip
-shasum -a 256 /tmp/QuickTodo-1.3.4.zip</code></pre>
+          <pre><button class="copy">复制</button><code>ditto -c -k --sequesterRsrc --keepParent QuickTodo.app /tmp/QuickTodo-1.4.0.zip
+shasum -a 256 /tmp/QuickTodo-1.4.0.zip</code></pre>
         </li>
         <li>把 zip 上传到服务端的 <code>releases/</code> 目录，并把 <code>update.json</code> 指向新版本（版本号、下载路径、sha256、notes）。官网手动下载另做 <code>QuickTodo-版本.dmg</code>，在清单里用 <code>dmg</code> / <code>dmgSha256</code> 指过去。</li>
         <li>不用重启服务端。用 <code>curl /api/update</code> 核对，再在 App 里点「检查更新…」测试。</li>
@@ -366,12 +379,13 @@ python3 sync_server.py --port 8787</code></pre>
       <details><summary>数据存在哪里？怎么备份？</summary><p>macOS 本地在 <code>~/Library/Application Support/QuickTodo/tasks.json</code>；服务端在 <code>data/</code> 目录，复制整个目录即可。</p></details>
       <details><summary>用户名算密码吗？</summary><p>不算。用户名不是认证凭据；服务端没有登录系统，公网使用时请勿在用户名中使用敏感信息。</p></details>
       <details><summary>为什么首次打开 macOS 版会提示开发者无法验证？</summary><p>当前构建为 ad-hoc 签名而不是 Apple Developer ID 公证。右键 App →「打开」即可。</p></details>
-      <details><summary>Windows / iOS / Android / 鸿蒙现在可用吗？</summary><p>这些目录目前只是预留，尚未实现；当前可用的是 macOS 和网页版。</p></details>
+      <details><summary>Windows / iOS / Android / 鸿蒙现在可用吗？</summary><p>目前 macOS、网页版和 Windows 可用；iOS / Android / 鸿蒙目录还是预留占位。</p></details>
     </section>
 
     <section id="changelog">
       <h2>更新日志</h2>
       <div class="timeline">
+        <article><span>2026-12-23</span><h3>v1.4.0</h3><p>设置新增「标签」页：自定义自动标签规则，一个标签可录入多个匹配词，并按标题 / 进度步骤匹配；新增、编辑或加步骤时自动补标签，规则按用户名同步，可应用到现有待办。</p></article>
         <article><span>2026-12-23</span><h3>安装镜像修复</h3><p>DMG 安装引导窗口改为 920 宽并铺满背景，图标和箭头居中，不再在右侧留出空白。</p></article>
         <article><span>2026-12-22</span><h3>网页版工作台</h3><p>重做网页版：深绿侧栏工作台、六种视图、搜索与标签筛选、进度清单、编辑 / 分享弹窗、归档已完成与移动端适配。</p></article>
         <article><span>2026-12-22</span><h3>v1.3.4</h3><p>从设置或部署指南返回待办时不再重播窗口弹出动画，直接无动画恢复同一个待办弹窗。</p></article>

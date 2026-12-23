@@ -164,6 +164,23 @@ final class Store {
         items[i].updatedAt = Date()
         save()
     }
+
+    /// 将标签规则应用到全部待办，只补标签（不删除手动标签）。返回被改动的任务数。
+    @discardableResult
+    func applyTagRules(_ rules: [TagRule]) -> Int {
+        var count = 0
+        for i in items.indices {
+            let names = qtAutoTagNames(title: items[i].title, progress: items[i].progress, rules: rules)
+            let missing = names.filter { !items[i].tags.contains($0) }
+            if !missing.isEmpty {
+                items[i].tags.append(contentsOf: missing)
+                items[i].updatedAt = Date()
+                count += 1
+            }
+        }
+        if count > 0 { save() }
+        return count
+    }
     func mergeRemote(_ remote: [TodoItem]) -> Bool {
         var changed = false
         for r in remote {
@@ -379,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             switch result {
             case .success(let item):
                 Store.shared.add(item)
+                Store.shared.applyTagRules(self.prefs.tagRules)
                 if item.done {
                     if viewAxis != .completed { root.viewSeg.selectedSegment = 3; viewChanged(root.viewSeg) }
                     else { rebuild() }
@@ -474,6 +492,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         NotificationCenter.default.addObserver(forName: .quickTodoRemoteMerged, object: nil, queue: .main) { [weak self] _ in
             self?.rebuild(syncAfter: false)
         }
+        SyncManager.shared.onRemoteTagRules = { [weak self] rules, at in
+            guard let self else { return }
+            if at > self.prefs.tagRulesUpdatedAt {
+                var next = self.prefs
+                next.tagRules = rules
+                next.tagRulesUpdatedAt = at
+                self.applyPreferences(next)
+                self.settingsView?.sync(next)
+                if Store.shared.applyTagRules(rules) > 0 { self.rebuild(syncAfter: true) }
+            } else if self.prefs.tagRulesUpdatedAt > at {
+                SyncManager.shared.pushTagRules(self.prefs.tagRules, updatedAt: self.prefs.tagRulesUpdatedAt)
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.hideStatusPopup(animated: true)
         }
@@ -545,6 +576,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         statusPopupHost?.refreshAppearance()
         showPanelItem?.isHidden = !p.floatingWindow
         SyncManager.shared.configure(p)
+        if old.tagRules != p.tagRules || old.tagRulesUpdatedAt != p.tagRulesUpdatedAt {
+            SyncManager.shared.pushTagRules(p.tagRules, updatedAt: p.tagRulesUpdatedAt)
+        }
         if editingId == nil && root.titleField.stringValue.isEmpty {
             if initial || old.importance != p.importance { root.impSeg.selectedSegment = p.importance }
             if initial || old.deadline != p.deadline { root.dlSeg.selectedSegment = p.deadline }
@@ -818,11 +852,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
                                 importance: Importance(rawValue: root.impSeg.selectedSegment) ?? .medium,
                                 deadline: root.hasDate.state == .on ? Calendar.current.startOfDay(for: root.deadlinePicker.dateValue) : nil,
                                 tags: parsed.tags)
+            Store.shared.applyTagRules(prefs.tagRules)
             exitEditing()
             return
         }
         let item = TodoItem(title: parsed.title, deadline: selectedDeadline, importance: currentImportance, tags: parsed.tags)
         Store.shared.add(item)
+        Store.shared.applyTagRules(prefs.tagRules)
         root.titleField.stringValue = ""
         root.impSeg.selectedSegment = prefs.importance
         root.dlSeg.selectedSegment = prefs.deadline
@@ -894,6 +930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         let parts = sender.identifier?.rawValue.split(separator: "|").map(String.init) ?? []
         guard parts.count == 2, let task = UUID(uuidString: parts[1]) else { return }
         Store.shared.addStep(task, title: sender.stringValue)
+        Store.shared.applyTagRules(prefs.tagRules)
         rebuild()
     }
 

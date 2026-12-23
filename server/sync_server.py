@@ -493,7 +493,7 @@ class State:
                     obj = json.loads(p.read_text(encoding="utf-8"))
                     if not isinstance(obj, dict) or not isinstance(obj.get("tasks"), list): continue
                     user = str(obj.get("user") or urllib.parse.unquote(p.stem))
-                    self.users[user] = {"revision": int(obj.get("revision", 0)), "tasks": obj["tasks"]}
+                    self.users[user] = {"revision": int(obj.get("revision", 0)), "tasks": obj["tasks"], "tagRules": obj.get("tagRules", []) if isinstance(obj.get("tagRules"), list) else [], "tagRulesUpdatedAt": float(obj.get("tagRulesUpdatedAt", 0) or 0)}
                 except Exception as e:
                     print("跳过无法读取的用户数据文件", p, e)
         legacy = self.dir.parent / "sync-server.json"
@@ -510,7 +510,7 @@ class State:
         slot = self.users.get(user, {"tasks": [], "revision": 0})
         p = self._user_path(user)
         tmp = p.with_name(p.name + ".tmp")
-        payload = {"user": user, "revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", [])}
+        payload = {"user": user, "revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", []), "tagRules": slot.get("tagRules", []), "tagRulesUpdatedAt": float(slot.get("tagRulesUpdatedAt", 0) or 0)}
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, p)
         try: os.chmod(p, 0o600)
@@ -528,7 +528,7 @@ class State:
             migrated = 0
             for user, slot in old_users.items():
                 if not isinstance(slot, dict) or user in self.users: continue
-                self.users[str(user)] = {"revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", [])}
+                self.users[str(user)] = {"revision": int(slot.get("revision", 0)), "tasks": slot.get("tasks", []), "tagRules": slot.get("tagRules", []) if isinstance(slot.get("tagRules"), list) else [], "tagRulesUpdatedAt": float(slot.get("tagRulesUpdatedAt", 0) or 0)}
                 self.save_user(str(user))
                 migrated += 1
             dest = legacy.with_name("sync-server.json.migrated")
@@ -546,7 +546,7 @@ class State:
     def merge(self, user, incoming):
         with self.lock:
             is_new = user not in self.users
-            slot = self.users.setdefault(user, {"tasks": [], "revision": 0})
+            slot = self.users.setdefault(user, {"tasks": [], "revision": 0, "tagRules": [], "tagRulesUpdatedAt": 0.0})
             by_id = {str(t.get("id", "")): t for t in slot.get("tasks", []) if isinstance(t, dict)}
             changed = False
             for t in incoming:
@@ -561,6 +561,49 @@ class State:
             if changed or is_new: self.save_user(user)
             return list(slot["tasks"]), int(slot.get("revision", 0))
 
+    def get_tag_rules(self, user):
+        with self.lock:
+            slot = self.users.get(user) or {}
+            return list(slot.get("tagRules", [])), float(slot.get("tagRulesUpdatedAt", 0) or 0)
+
+    def set_tag_rules(self, user, rules, updated_at):
+        with self.lock:
+            slot = self.users.setdefault(user, {"tasks": [], "revision": 0, "tagRules": [], "tagRulesUpdatedAt": 0.0})
+            current = float(slot.get("tagRulesUpdatedAt", 0) or 0)
+            if float(updated_at or 0) >= current:
+                if slot.get("tagRules", []) != rules or "tagRules" not in slot:
+                    slot["tagRules"] = rules
+                    slot["tagRulesUpdatedAt"] = float(updated_at or 0)
+                    self.save_user(user)
+            return list(slot.get("tagRules", [])), float(slot.get("tagRulesUpdatedAt", 0) or 0)
+
+
+def clean_tag_rules(raw):
+    """校验并清理自动标签规则。字段：id, tag, terms[], fields[]（title / progress）。"""
+    if not isinstance(raw, list): return []
+    out = []; seen = set()
+    for r in raw[:200]:
+        if not isinstance(r, dict): continue
+        tag = str(r.get("tag", "")).strip().lstrip("#").strip()
+        if not tag: continue
+        tag = tag[:60]
+        terms_raw = r.get("terms")
+        if not isinstance(terms_raw, list): continue
+        terms = []
+        for term in terms_raw[:50]:
+            t = str(term).strip()
+            if t and t not in terms: terms.append(t[:100])
+        if not terms: continue
+        fields = r.get("fields")
+        if not isinstance(fields, list): fields = ["title", "progress"]
+        fields = [f for f in fields if f in ("title", "progress")]
+        if not fields: continue
+        key = tag.casefold()
+        if key in seen: continue
+        seen.add(key)
+        rid = str(r.get("id") or secrets.token_hex(8))[:80]
+        out.append({"id": rid, "tag": tag, "terms": terms, "fields": fields})
+    return out
 
 
 def update_manifest():
@@ -742,6 +785,11 @@ class Handler(BaseHTTPRequestHandler):
             if not user: return self.send_json(400, {"error": "missing user"})
             tasks, rev = state.get(user)
             return self.send_json(200, {"tasks": tasks, "revision": rev})
+        if url.path == "/api/settings":
+            user = urllib.parse.parse_qs(url.query).get("user", [""])[0].strip()
+            if not user: return self.send_json(400, {"error": "missing user"})
+            rules, updated = state.get_tag_rules(user)
+            return self.send_json(200, {"tagRules": rules, "updatedAt": updated})
         if url.path.startswith("/api/share/"):
             token = urllib.parse.unquote(url.path[len("/api/share/"):])
             record = shares.get(token) if shares is not None else None
@@ -791,6 +839,21 @@ class Handler(BaseHTTPRequestHandler):
         if n < 0 or n > 20_000_000: raise ValueError("请求过大")
         return json.loads(self.rfile.read(n).decode("utf-8"))
 
+    def save_settings(self):
+        try:
+            body = self._read_json_body()
+            if not isinstance(body, dict): return self.send_json(400, {"error": "bad request"})
+            user = str(body.get("user", "")).strip()
+            if not user: return self.send_json(400, {"error": "missing user"})
+            incoming = body.get("tagRules")
+            if not isinstance(incoming, list): return self.send_json(400, {"error": "tagRules must be an array"})
+            updated = body.get("updatedAt", 0)
+            if isinstance(updated, bool) or not isinstance(updated, (int, float)): updated = 0
+            rules, at = state.set_tag_rules(user, clean_tag_rules(incoming), float(updated))
+            return self.send_json(200, {"tagRules": rules, "updatedAt": at})
+        except Exception as e:
+            return self.send_json(400, {"error": "bad request: %s" % e})
+
     def create_share(self):
         try:
             body = self._read_json_body()
@@ -818,6 +881,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urllib.parse.urlparse(self.path).path
         if route == "/api/share": return self.create_share()
+        if route == "/api/settings": return self.save_settings()
         if route != "/api/sync":
             return self.send_json(404, {"error": "not found"})
         try:

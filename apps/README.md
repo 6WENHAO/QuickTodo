@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | macOS | 已实现 | [macos](macos/README.md) |
 | 网页版 | 已实现 | [web](web/README.md) |
-| Windows | 预留 | [windows](windows/README.md) |
+| Windows | 已实现 | [windows](windows/README.md) |
 | iOS | 预留 | [ios](ios/README.md) |
 | Android | 预留 | [android](android/README.md) |
 | 鸿蒙 | 预留 | [harmony](harmony/README.md) |

@@ -7,8 +7,8 @@ private final class SettingsGroup: NSView {
 final class SettingsView: NSView {
     private var prefs: Prefs
     private let onChange: (Prefs) -> Void
-    private let tabs = NSSegmentedControl(labels: ["外观", "待办", "浮窗", "同步", "关于"], trackingMode: .selectOne, target: nil, action: nil)
-    private let pages = [SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup()]
+    private let tabs = NSSegmentedControl(labels: ["外观", "待办", "浮窗", "同步", "标签", "关于"], trackingMode: .selectOne, target: nil, action: nil)
+    private let pages = [SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup(), SettingsGroup()]
     private let syncButton = NSButton(title: "立即同步", target: nil, action: nil)
     private let guideButton = NSButton(title: "部署指南…", target: nil, action: nil)
     private let syncStatus = NSTextField(labelWithString: "")
@@ -27,6 +27,13 @@ final class SettingsView: NSView {
     private var notes: [NSTextField] = []
     private var bindings: [(Prefs) -> Void] = []
     private var actions: [(inout Prefs) -> Void] = []
+    private let tagRulesScroll = NSScrollView()
+    private let tagRulesDoc = SettingsGroup()
+    private let tagRulesSummary = NSTextField(labelWithString: "")
+    private let tagRuleAddButton = NSButton(title: "＋ 添加规则…", target: nil, action: nil)
+    private let tagRuleApplyButton = NSButton(title: "应用到现有待办", target: nil, action: nil)
+    private var renderedTagRules: [TagRule] = []
+    private var tagRulesBuilt = false
 
     override var isFlipped: Bool { true }
 
@@ -64,6 +71,7 @@ final class SettingsView: NSView {
         makeTaskPage()
         makeWindowPage()
         makeSyncPage()
+        makeTagPage()
         makeAboutPage()
         changePage()
 
@@ -165,8 +173,206 @@ final class SettingsView: NSView {
     }
 
 
+    private func makeTagPage() {
+        let heading = label("自动标签", in: pages[4], x: 3, y: 0, width: 365)
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        headers.append(heading)
+        let desc = label("录入标签和匹配词，保存待办时自动补标签。匹配词不区分大小写；匹配位置可多选。", in: pages[4], x: 3, y: 24, width: 372, size: 12)
+        desc.maximumNumberOfLines = 2
+        desc.usesSingleLineMode = false
+        desc.lineBreakMode = .byWordWrapping
+        desc.frame = NSRect(x: 3, y: 24, width: 372, height: 36)
+        notes.append(desc)
+
+        tagRulesScroll.frame = NSRect(x: 0, y: 66, width: 380, height: 186)
+        tagRulesScroll.hasVerticalScroller = true
+        tagRulesScroll.drawsBackground = false
+        tagRulesScroll.borderType = .noBorder
+        tagRulesScroll.autohidesScrollers = true
+        tagRulesDoc.frame = NSRect(x: 0, y: 0, width: 354, height: 186)
+        tagRulesScroll.documentView = tagRulesDoc
+        pages[4].addSubview(tagRulesScroll)
+
+        tagRuleAddButton.bezelStyle = .rounded
+        tagRuleAddButton.controlSize = .small
+        tagRuleAddButton.font = .systemFont(ofSize: 12)
+        tagRuleAddButton.frame = NSRect(x: 0, y: 258, width: 104, height: 28)
+        tagRuleAddButton.target = self
+        tagRuleAddButton.action = #selector(addTagRuleTapped)
+        tagRuleAddButton.setAccessibilityLabel("添加自动标签规则")
+        pages[4].addSubview(tagRuleAddButton)
+
+        tagRuleApplyButton.bezelStyle = .rounded
+        tagRuleApplyButton.controlSize = .small
+        tagRuleApplyButton.font = .systemFont(ofSize: 12)
+        tagRuleApplyButton.frame = NSRect(x: 108, y: 258, width: 116, height: 28)
+        tagRuleApplyButton.target = self
+        tagRuleApplyButton.action = #selector(applyTagRulesTapped)
+        pages[4].addSubview(tagRuleApplyButton)
+
+        tagRulesSummary.frame = NSRect(x: 3, y: 292, width: 374, height: 18)
+        tagRulesSummary.font = .systemFont(ofSize: 11)
+        tagRulesSummary.lineBreakMode = .byTruncatingTail
+        notes.append(tagRulesSummary)
+        pages[4].addSubview(tagRulesSummary)
+
+        let foot = label("规则随用户名同步。删除规则不会移除已加到待办上的标签。", in: pages[4], x: 3, y: 314, width: 374, size: 11)
+        notes.append(foot)
+    }
+
+    private func tagRuleFieldText(_ fields: [String]) -> String {
+        var names: [String] = []
+        if fields.contains("title") { names.append("标题") }
+        if fields.contains("progress") { names.append("步骤") }
+        return names.isEmpty ? "未选字段" : names.joined(separator: " + ")
+    }
+
+    private func refreshTagRuleList() {
+        tagRulesDoc.subviews.forEach { $0.removeFromSuperview() }
+        let rules = prefs.tagRules
+        if rules.isEmpty {
+            let empty = NSTextField(labelWithString: "还没有规则。点「添加规则…」录入第一个自动标签。")
+            empty.font = .systemFont(ofSize: 12)
+            empty.textColor = .secondaryLabelColor
+            empty.frame = NSRect(x: 3, y: 4, width: 345, height: 20)
+            tagRulesDoc.addSubview(empty)
+            tagRulesDoc.frame = NSRect(x: 0, y: 0, width: 354, height: 186)
+            return
+        }
+        let rowH: CGFloat = 58
+        var y: CGFloat = 0
+        for (i, rule) in rules.enumerated() {
+            let row = SettingsGroup(frame: NSRect(x: 0, y: y, width: 354, height: rowH))
+            let tagTitle = NSTextField(labelWithString: "#" + rule.tag)
+            tagTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+            tagTitle.textColor = .labelColor
+            tagTitle.frame = NSRect(x: 3, y: 5, width: 124, height: 20)
+            tagTitle.lineBreakMode = .byTruncatingTail
+            tagTitle.toolTip = rule.tag
+            let detail = NSTextField(labelWithString: rule.terms.joined(separator: "、") + "  ·  " + tagRuleFieldText(rule.fields))
+            detail.font = .systemFont(ofSize: 11)
+            detail.textColor = .secondaryLabelColor
+            detail.frame = NSRect(x: 3, y: 28, width: 260, height: 18)
+            detail.lineBreakMode = .byTruncatingTail
+            detail.toolTip = rule.terms.joined(separator: ", ")
+            let edit = NSButton(title: "编辑", target: self, action: #selector(editTagRuleTapped(_:)))
+            edit.bezelStyle = .rounded
+            edit.controlSize = .small
+            edit.font = .systemFont(ofSize: 11)
+            edit.frame = NSRect(x: 268, y: 7, width: 40, height: 24)
+            edit.tag = i
+            let del = NSButton(title: "删除", target: self, action: #selector(deleteTagRuleTapped(_:)))
+            del.bezelStyle = .rounded
+            del.controlSize = .small
+            del.font = .systemFont(ofSize: 11)
+            del.frame = NSRect(x: 309, y: 7, width: 42, height: 24)
+            del.tag = i
+            let sep = NSBox(frame: NSRect(x: 0, y: rowH - 2, width: 354, height: 1))
+            sep.boxType = .separator
+            row.addSubview(tagTitle)
+            row.addSubview(detail)
+            row.addSubview(edit)
+            row.addSubview(del)
+            row.addSubview(sep)
+            tagRulesDoc.addSubview(row)
+            y += rowH
+        }
+        tagRulesDoc.frame = NSRect(x: 0, y: 0, width: 354, height: max(186, y))
+    }
+
+    private func showTagRuleError(_ text: String) {
+        let a = NSAlert()
+        a.messageText = "自动标签规则"
+        a.informativeText = text
+        a.addButton(withTitle: "好")
+        a.runModal()
+    }
+
+    @objc private func addTagRuleTapped() { presentTagRuleEditor(nil) }
+    @objc private func editTagRuleTapped(_ sender: NSButton) {
+        guard sender.tag >= 0, sender.tag < prefs.tagRules.count else { return }
+        presentTagRuleEditor(sender.tag)
+    }
+
+    private func presentTagRuleEditor(_ index: Int?) {
+        let existing = index.map { prefs.tagRules[$0] } ?? TagRule()
+        let alert = NSAlert()
+        alert.messageText = index == nil ? "添加自动标签" : "编辑自动标签"
+        alert.informativeText = "一个标签可以有多个匹配词（用逗号分隔，不区分大小写）。选择要匹配的字段。"
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "取消")
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 132))
+        let tagField = NSTextField(frame: NSRect(x: 0, y: 96, width: 360, height: 26))
+        tagField.placeholderString = "标签名（不需要 #）"
+        tagField.stringValue = existing.tag
+        let termsField = NSTextField(frame: NSRect(x: 0, y: 52, width: 360, height: 26))
+        termsField.placeholderString = "匹配词，例如：会议, 项目, 客户"
+        termsField.stringValue = existing.terms.joined(separator: ", ")
+        let titleCheck = NSButton(checkboxWithTitle: "标题", target: nil, action: nil)
+        titleCheck.state = existing.fields.contains("title") ? .on : .off
+        titleCheck.frame = NSRect(x: 0, y: 16, width: 82, height: 20)
+        let stepsCheck = NSButton(checkboxWithTitle: "进度步骤", target: nil, action: nil)
+        stepsCheck.state = existing.fields.contains("progress") ? .on : .off
+        stepsCheck.frame = NSRect(x: 88, y: 16, width: 110, height: 20)
+        for v in [tagField, termsField, titleCheck, stepsCheck] as [NSView] { box.addSubview(v) }
+        alert.accessoryView = box
+        alert.window.initialFirstResponder = tagField
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() != .alertFirstButtonReturn { return }
+        let tag = tagField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = termsField.stringValue.components(separatedBy: CharacterSet(charactersIn: ",，、;；\n\r"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var fields: [String] = []
+        if titleCheck.state == .on { fields.append("title") }
+        if stepsCheck.state == .on { fields.append("progress") }
+        if tag.isEmpty || terms.isEmpty || fields.isEmpty {
+            showTagRuleError("请填写标签名、至少一个匹配词，并选择标题或进度步骤至少一个匹配位置。")
+            return
+        }
+        for (i, r) in prefs.tagRules.enumerated() where i != index && r.tag.lowercased() == tag.lowercased() {
+            showTagRuleError("已经有同名标签「" + tag + "」的规则了。")
+            return
+        }
+        var rule = existing
+        rule.tag = tag
+        rule.terms = terms
+        rule.fields = fields
+        var rules = prefs.tagRules
+        if let index { rules[index] = rule } else { rules.append(rule) }
+        var next = prefs
+        next.tagRules = qtNormalizeTagRules(rules)
+        next.tagRulesUpdatedAt = Date().timeIntervalSince1970
+        commit(next)
+        let added = Store.shared.applyTagRules(next.tagRules)
+        tagRulesSummary.stringValue = added > 0 ? "已保存并应用：为 \(added) 条待办补上标签。" : "已保存规则。"
+    }
+
+    @objc private func deleteTagRuleTapped(_ sender: NSButton) {
+        guard sender.tag >= 0, sender.tag < prefs.tagRules.count else { return }
+        let rule = prefs.tagRules[sender.tag]
+        let a = NSAlert()
+        a.messageText = "删除自动标签规则？"
+        a.informativeText = "规则「#" + rule.tag + "」将被删除；已经加到待办上的标签不会移除。"
+        a.addButton(withTitle: "删除")
+        a.addButton(withTitle: "取消")
+        if a.runModal() != .alertFirstButtonReturn { return }
+        var next = prefs
+        next.tagRules.remove(at: sender.tag)
+        next.tagRulesUpdatedAt = Date().timeIntervalSince1970
+        commit(next)
+        tagRulesSummary.stringValue = "已删除规则「#" + rule.tag + "」。"
+    }
+
+    @objc private func applyTagRulesTapped() {
+        let added = Store.shared.applyTagRules(prefs.tagRules)
+        tagRulesSummary.stringValue = added > 0 ? "已为 \(added) 条待办补上自动标签。" : "现有待办都已经匹配完成。"
+        onChange(prefs)
+    }
+
     private func makeAboutPage() {
-        let info = group("基本信息", page: 4, y: 0, rows: 4, rowHeight: 44)
+        let info = group("基本信息", page: 5, y: 0, rows: 4, rowHeight: 44)
         _ = label("应用", in: info, x: 15, y: 13, width: 90, size: 13)
         _ = label("QuickTodo · 快速待办", in: info, x: 110, y: 13, width: 250, size: 12)
         _ = label("版本", in: info, x: 15, y: 57, width: 90, size: 13)
@@ -186,7 +392,7 @@ final class SettingsView: NSView {
         githubButton.frame = NSRect(x: 108, y: 144, width: 130, height: 28)
         info.addSubview(githubButton)
 
-        let updateBox = group("检查更新", page: 4, y: 204, rows: 1, rowHeight: 54)
+        let updateBox = group("检查更新", page: 5, y: 204, rows: 1, rowHeight: 54)
         let detail = label("从同步服务端检查新版本；一键更新。", in: updateBox, x: 15, y: 18, width: 220, size: 12)
         notes.append(detail)
         let button = NSButton(title: "检查更新…", target: self, action: #selector(checkUpdateTapped))
@@ -195,7 +401,7 @@ final class SettingsView: NSView {
         button.font = .systemFont(ofSize: 12)
         button.frame = NSRect(x: 275, y: 12, width: 92, height: 30)
         updateBox.addSubview(button)
-        let whereNote = label("数据：~/Library/Application Support/QuickTodo/tasks.json", in: pages[4], x: 3, y: 294, width: 375, size: 11)
+        let whereNote = label("数据：~/Library/Application Support/QuickTodo/tasks.json", in: pages[5], x: 3, y: 294, width: 375, size: 11)
         notes.append(whereNote)
     }
 
@@ -321,7 +527,12 @@ final class SettingsView: NSView {
         commit(next)
     }
 
-    @objc private func restoreDefaults() { commit(Prefs()) }
+    @objc private func restoreDefaults() {
+        var next = Prefs()
+        next.tagRules = prefs.tagRules
+        next.tagRulesUpdatedAt = prefs.tagRulesUpdatedAt
+        commit(next)
+    }
 
     private func commit(_ next: Prefs) {
         guard prefs != next else { return }
@@ -332,7 +543,10 @@ final class SettingsView: NSView {
     func sync(_ value: Prefs) {
         prefs = value
         for update in bindings { update(value) }
-        reset.isEnabled = value != Prefs()
+        var base = value
+        base.tagRules = []
+        base.tagRulesUpdatedAt = 0
+        reset.isEnabled = base != Prefs()
         layer?.backgroundColor = value.surface.cgColor
         for card in cards { card.layer?.backgroundColor = value.card.cgColor }
         for heading in headers { heading.textColor = value.ink }
@@ -348,6 +562,11 @@ final class SettingsView: NSView {
         priority.textColor = [NSColor.systemRed, .systemOrange, .systemBlue][value.importance]
         priority.frame = NSRect(x: sample.frame.maxX + 10, y: 25, width: 21, height: 18)
         priority.isHidden = !value.showPriority
+        if !tagRulesBuilt || renderedTagRules != value.tagRules {
+            tagRulesBuilt = true
+            renderedTagRules = value.tagRules
+            refreshTagRuleList()
+        }
         date.stringValue = ["", "今天", "明天", "一周后"][value.deadline]
         date.textColor = value.tint
         date.isHidden = !value.showDates

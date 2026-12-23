@@ -24,6 +24,7 @@ final class SyncManager {
     private var debounce: Timer?
     private var applyingRemote = false
     private(set) var requestCount = 0
+    var onRemoteTagRules: (([TagRule], Double) -> Void)?
 
     private init() {
         NotificationCenter.default.addObserver(self, selector: #selector(localStoreChanged),
@@ -71,6 +72,8 @@ final class SyncManager {
 
     private struct Payload: Codable { let user: String; let tasks: [TodoItem] }
     private struct Answer: Codable { let tasks: [TodoItem]; let revision: Int? }
+    private struct TagSettingsPayload: Codable { let user: String; let tagRules: [TagRule]; let updatedAt: Double }
+    private struct TagSettingsAnswer: Codable { let tagRules: [TagRule]; let updatedAt: Double }
     private struct ShareStep: Codable { let title: String; let done: Bool }
     private struct ShareSnapshot: Codable {
         let title: String; let done: Bool; let importance: String
@@ -215,7 +218,52 @@ final class SyncManager {
                 let f = DateFormatter(); f.dateFormat = "HH:mm"
                 self.setStatus("已同步 \(f.string(from: Date())) · \(user) · \(Store.shared.items.count) 条")
                 if changed { NotificationCenter.default.post(name: .quickTodoRemoteMerged, object: nil) }
+                self.pullTagRules()
             }
+        }.resume()
+    }
+
+    private func settingsBaseURL() -> String? {
+        var base = syncURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        while base.hasSuffix("/") { base.removeLast() }
+        if base.hasSuffix("/api/sync") { base = String(base.dropLast("/api/sync".count)) }
+        if base.hasSuffix("/api/settings") { base = String(base.dropLast("/api/settings".count)) }
+        return base.isEmpty ? nil : base
+    }
+
+    /// 拉取当前用户的最新自动标签规则（/api/settings）。
+    private func pullTagRules() {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty, let base = settingsBaseURL(),
+              var comps = URLComponents(string: base + "/api/settings") else { return }
+        comps.queryItems = [URLQueryItem(name: "user", value: user)]
+        guard let url = comps.url else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            guard let self, error == nil, let r = response as? HTTPURLResponse,
+                  (200..<300).contains(r.statusCode), let data,
+                  let answer = try? JSONDecoder().decode(TagSettingsAnswer.self, from: data) else { return }
+            DispatchQueue.main.async { self.onRemoteTagRules?(answer.tagRules, answer.updatedAt) }
+        }.resume()
+    }
+
+    /// 把本地规则推送给服务端。服务端按 updatedAt 决定是否采用，并返回当前权威规则。
+    func pushTagRules(_ rules: [TagRule], updatedAt: Double) {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty, let base = settingsBaseURL(),
+              let url = URL(string: base + "/api/settings") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do { request.httpBody = try JSONEncoder().encode(TagSettingsPayload(user: user, tagRules: rules, updatedAt: updatedAt)) }
+        catch { return }
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            guard let self, error == nil, let r = response as? HTTPURLResponse,
+                  (200..<300).contains(r.statusCode), let data,
+                  let answer = try? JSONDecoder().decode(TagSettingsAnswer.self, from: data) else { return }
+            DispatchQueue.main.async { self.onRemoteTagRules?(answer.tagRules, answer.updatedAt) }
         }.resume()
     }
 }
