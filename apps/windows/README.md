@@ -26,11 +26,11 @@ dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained true
 dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained false -p:DebugType=none -o dist\applist
 ~~~
 
-发布 3 个产物：`QuickTodo-1.4.2-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
-`QuickTodo-1.4.2-win-x64-update.zip`（更新包，只含 app 层 34 个文件，约 10MB）、
+发布 3 个产物：`QuickTodo-1.4.3-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
+`QuickTodo-1.4.3-win-x64-update.zip`（更新包，只含 app 层 34 个文件，约 10MB）、
 `update.json` 里 `windows` / `windowsSha256` / `windowsVersion` / `windowsUpdate` / `windowsUpdateSha256` / `windowsUpdateSize`。
 
-## Windows 分层更新（1.4.2 起）
+## Windows 分层更新（1.4.3 起）
 
 - **全量包**（`windows`，~43MB，含 .NET 9 运行时）只在首次安装时下载。
 - **更新包**（`windowsUpdate`，~10MB）只含 app 层文件：`QuickTodo.exe` / `QuickTodo.dll` / deps / runtimeconfig
