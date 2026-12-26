@@ -7,7 +7,6 @@ namespace QuickTodo.Windows;
 public sealed class Store
 {
     private readonly List<TodoItem> _items = new();
-    private bool _suppressNotify;
 
     public IReadOnlyList<TodoItem> Items => _items;
     public event Action? Changed;
@@ -58,7 +57,7 @@ public sealed class Store
         catch
         {
         }
-        if (!_suppressNotify) Changed?.Invoke();
+        Changed?.Invoke();
     }
 
     public void Add(TodoItem item)

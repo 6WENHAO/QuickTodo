@@ -38,7 +38,6 @@ public sealed class RootView : Panel
     private bool _updating;
     private bool _editing;
     private bool _chromeVisible;
-    private bool _docDirty = true;
 
     public StackPanel Doc => _doc;
 
@@ -213,6 +212,12 @@ public sealed class RootView : Panel
         _dlSeg.IsVisible = show && !_editing;
         _cancel.IsVisible = _editing; _hasDate.IsVisible = _editing; _deadlinePicker.IsVisible = _editing;
         _scroll.IsVisible = true;
+        // 收起的小浮窗只展示少量条目，不显示滚动条也不响应滚轮；展开后才允许滚动
+        _scroll.VerticalScrollBarVisibility = show ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        _scroll.IsHitTestVisible = show;
+        // 收起的小浮窗只展示少量条目，不显示滚动条也不响应滚轮；展开后才允许滚动
+        _scroll.VerticalScrollBarVisibility = show ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        _scroll.IsHitTestVisible = show;
 
         _composer.Background = Pal.B(Prefs.Card(dark));
         _composer.BorderBrush = Pal.Alpha(tint, _editing ? 0.85 : 0.23);
@@ -406,13 +411,9 @@ public sealed class DateBox : Border
         set
         {
             _value = value;
-            if (!_updatingBox)
-            {
-                _box.Text = value is null ? "" : value.Value.ToString("yyyy/M/d");
-            }
+            _box.Text = value is null ? "" : value.Value.ToString("yyyy/M/d");
         }
     }
-    private bool _updatingBox;
 
     public DateBox()
     {

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using Avalonia.Threading;
 
@@ -9,16 +10,26 @@ public sealed class TrayService : IDisposable
     private readonly Controller _c;
     private IntPtr _hwnd;
     private IntPtr _hIcon;
+    private readonly List<IntPtr> _ownedIcons = new();
     private WndProc? _proc;
-    private const int CallbackMsg = 0x0400 + 0x40;
+    private const int CallbackMsg = 0x0400 + 0x40; // WM_APP + 0x40
     private uint _taskbarCreatedMsg;
     private bool _installed;
     private bool _iconAdded;
+    private bool _menuCommandHandled;
     private DispatcherTimer? _retryTimer;
     private int _retryTries;
     private const int WM_COMMAND = 0x0111;
     private const int WM_LBUTTONUP = 0x0202;
     private const int WM_RBUTTONUP = 0x0205;
+
+    private const int NIM_ADD = 0;
+    private const int NIM_MODIFY = 1;
+    private const int NIM_DELETE = 2;
+    private const int NIF_MESSAGE = 0x1;
+    private const int NIF_ICON = 0x2;
+    private const int NIF_TIP = 0x4;
+    private const int IDI_APPLICATION = 32512;
 
     private delegate IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
@@ -41,9 +52,11 @@ public sealed class TrayService : IDisposable
             };
             var reg = RegisterClassExW(ref wc);
             Diag.Log("tray: RegisterClassEx=" + reg + " err=" + Marshal.GetLastWin32Error() + " size=" + wc.cbSize);
+            if (reg == 0) return;
             _hwnd = CreateWindowExW(0, className, "QuickTodo", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, hInstance, IntPtr.Zero);
             Diag.Log("tray: hwnd=" + _hwnd + " err=" + Marshal.GetLastWin32Error());
             if (_hwnd == IntPtr.Zero) return;
+            // RegisterWindowMessage 位于 user32.dll（不是 shell32.dll）
             _taskbarCreatedMsg = RegisterWindowMessageW("TaskbarCreated");
             LoadIcon();
             Diag.Log("tray: icon=" + _hIcon + " taskbarMsg=" + _taskbarCreatedMsg);
@@ -56,6 +69,12 @@ public sealed class TrayService : IDisposable
         }
     }
 
+    private void TrackIcon(IntPtr handle)
+    {
+        if (handle != IntPtr.Zero) _ownedIcons.Add(handle);
+    }
+
+    /// <summary>按 优先级 取托盘 HICON：exe 资源 → 发布目录 AppIcon.ico → 嵌入式 AppIcon.ico → 系统默认图标。</summary>
     private void LoadIcon()
     {
         try
@@ -65,30 +84,54 @@ public sealed class TrayService : IDisposable
             {
                 var n = ExtractIconExW(exe, 0, out var large, out var small, 1);
                 Diag.Log("tray: ExtractIconEx=" + n + " large=" + large + " small=" + small);
-                if (n > 0)
+                if (n > 0 && n != uint.MaxValue)
                 {
-                    _hIcon = small != IntPtr.Zero ? small : large;
-                    if (_hIcon != IntPtr.Zero) return;
+                    if (small != IntPtr.Zero || large != IntPtr.Zero)
+                    {
+                        TrackIcon(large);
+                        TrackIcon(small);
+                        var chosen = small != IntPtr.Zero ? small : large;
+                        var unused = small != IntPtr.Zero ? large : IntPtr.Zero;
+                        if (unused != IntPtr.Zero) DestroyIcon(unused);
+                        _hIcon = chosen;
+                        return;
+                    }
                 }
             }
         }
         catch (Exception ex) { Diag.Log("tray: ExtractIconEx error " + ex.Message); }
 
+        var ico = Path.Combine(AppContext.BaseDirectory, "AppIcon.ico");
+        if (!File.Exists(ico))
+        {
+            try
+            {
+                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon.ico");
+                if (stream is not null)
+                {
+                    ico = Path.Combine(Store.DataDirectory, "AppIcon.ico");
+                    Directory.CreateDirectory(Store.DataDirectory);
+                    using var fs = File.Create(ico);
+                    stream.CopyTo(fs);
+                }
+            }
+            catch (Exception ex) { Diag.Log("tray: extract embedded icon error " + ex.Message); }
+        }
+
         try
         {
-            var ico = Path.Combine(AppContext.BaseDirectory, "AppIcon.ico");
             if (File.Exists(ico))
             {
                 var h = LoadImageW(IntPtr.Zero, ico, 1 /* IMAGE_ICON */, 16, 16, 0x0010 /* LR_LOADFROMFILE */);
-                Diag.Log("tray: LoadImage(" + ico + ")=" + h);
-                if (h != IntPtr.Zero) { _hIcon = h; return; }
+                Diag.Log("tray: LoadImage(" + ico + ")=" + h + " err=" + Marshal.GetLastWin32Error());
+                if (h != IntPtr.Zero) { TrackIcon(h); _hIcon = h; return; }
             }
         }
         catch (Exception ex) { Diag.Log("tray: LoadImage error " + ex.Message); }
 
         try
         {
-            _hIcon = LoadIconW(IntPtr.Zero, (IntPtr)32512); // IDI_APPLICATION 兜底
+            _hIcon = LoadIconW(IntPtr.Zero, (IntPtr)IDI_APPLICATION); // 系统默认图标（不需要 DestroyIcon）
             Diag.Log("tray: stock icon=" + _hIcon);
         }
         catch { }
@@ -116,23 +159,36 @@ public sealed class TrayService : IDisposable
             cbSize = Marshal.SizeOf<NOTIFYICONDATAW>(),
             hWnd = _hwnd,
             uID = 1,
-            uFlags = 0x1 | 0x2 | 0x4, // NIF_MESSAGE | NIF_ICON | NIF_TIP
+            uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = CallbackMsg,
             hIcon = _hIcon,
             szTip = "QuickTodo",
-            szInfo = "",
-            szInfoTitle = "",
         };
-        var ok = Shell_NotifyIconW(0, ref data); // NIM_ADD
-        Diag.Log("tray: Shell_NotifyIcon(NIM_ADD)=" + ok + " err=" + Marshal.GetLastWin32Error() + " hIcon=" + _hIcon);
+        var ok = Shell_NotifyIconW(NIM_ADD, ref data);
+        var err = Marshal.GetLastWin32Error();
+        if (!ok)
+        {
+            // 任务栏重建后残留图标：NIM_ADD 会失败，改用 NIM_MODIFY 更新已有图标
+            ok = Shell_NotifyIconW(NIM_MODIFY, ref data);
+            err = Marshal.GetLastWin32Error();
+            Diag.Log("tray: Shell_NotifyIcon(NIM_ADD)=False err=" + Marshal.GetLastWin32Error()
+                + " -> NIM_MODIFY=" + ok + " err=" + err + " hIcon=" + _hIcon);
+        }
+        else
+        {
+            Diag.Log("tray: Shell_NotifyIcon(NIM_ADD)=" + ok + " err=" + err + " hIcon=" + _hIcon);
+        }
         _iconAdded = ok;
-        if (!ok) EnsureRetry();
+        if (ok) _retryTimer?.Stop();
+        else EnsureRetry();
     }
 
     private IntPtr WndProcImpl(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (_taskbarCreatedMsg != 0 && msg == _taskbarCreatedMsg)
         {
+            Diag.Log("tray: TaskbarCreated received, re-adding icon");
+            _iconAdded = false;
             AddIcon();
             return IntPtr.Zero;
         }
@@ -146,6 +202,7 @@ public sealed class TrayService : IDisposable
         if (msg == WM_COMMAND)
         {
             var id = (int)(wParam.ToInt64() & 0xFFFF);
+            _menuCommandHandled = true;
             OnMenu(id);
             return IntPtr.Zero;
         }
@@ -183,10 +240,13 @@ public sealed class TrayService : IDisposable
         AppendMenuW(menu, 0, 7, "退出快速待办");
         GetCursorPos(out var pt);
         SetForegroundWindow(_hwnd);
+        _menuCommandHandled = false;
         var cmd = TrackPopupMenu(menu, 0x0002 | 0x0100, pt.X, pt.Y, 0, _hwnd, IntPtr.Zero);
         DestroyMenu(menu);
         PostMessageW(_hwnd, 0, IntPtr.Zero, IntPtr.Zero);
-        if (cmd != 0) OnMenu(cmd);
+        // TrackPopupMenu 与 WM_COMMAND 都会带回命令 ID，避免同一菜单项被执行两次
+        if (cmd != 0 && !_menuCommandHandled) OnMenu(cmd);
+        _menuCommandHandled = false;
     }
 
     private void OnMenu(int id)
@@ -208,10 +268,17 @@ public sealed class TrayService : IDisposable
         if (!_installed || _hwnd == IntPtr.Zero) return;
         try
         {
-            var data = new NOTIFYICONDATAW { cbSize = Marshal.SizeOf<NOTIFYICONDATAW>(), hWnd = _hwnd, uID = 1 };
-            Shell_NotifyIconW(2, ref data); // NIM_DELETE
-            DestroyWindow(_hwnd);
             _retryTimer?.Stop();
+            if (_iconAdded)
+            {
+                var data = new NOTIFYICONDATAW { cbSize = Marshal.SizeOf<NOTIFYICONDATAW>(), hWnd = _hwnd, uID = 1 };
+                Shell_NotifyIconW(NIM_DELETE, ref data);
+                _iconAdded = false;
+            }
+            DestroyWindow(_hwnd);
+            _hwnd = IntPtr.Zero;
+            foreach (var h in _ownedIcons) DestroyIcon(h);
+            _ownedIcons.Clear();
             _installed = false;
         }
         catch { }
@@ -259,27 +326,30 @@ public sealed class TrayService : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool Shell_NotifyIconW(int cmd, ref NOTIFYICONDATAW data);
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessageW(string name);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClassExW(ref WNDCLASSEXW wc);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint RegisterWindowMessageW(string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern ushort RegisterClassExW(ref WNDCLASSEXW wc);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateWindowExW(int exStyle, string className, string windowName, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
-    [DllImport("user32.dll")] private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hWnd);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyWindow(IntPtr hWnd);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyIcon(IntPtr hIcon);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr GetModuleHandleW(string? name);
     private static IntPtr GetModuleHandle(string? name) => GetModuleHandleW(name);
-    [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool AppendMenuW(IntPtr menu, uint flags, uint id, string text);
-    [DllImport("user32.dll")] private static extern int TrackPopupMenu(IntPtr menu, uint flags, int x, int y, int reserved, IntPtr hWnd, IntPtr rect);
-    [DllImport("user32.dll")] private static extern bool DestroyMenu(IntPtr menu);
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
-    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr CreatePopupMenu();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool AppendMenuW(IntPtr menu, uint flags, uint id, string text);
+    [DllImport("user32.dll", SetLastError = true)] private static extern int TrackPopupMenu(IntPtr menu, uint flags, int x, int y, int reserved, IntPtr hWnd, IntPtr rect);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyMenu(IntPtr menu);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint ExtractIconExW(string lpszFile, int nIconIndex, out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIcons);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadImageW(IntPtr hInst, string name, uint type, int cx, int cy, uint flags);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr iconName);
 }

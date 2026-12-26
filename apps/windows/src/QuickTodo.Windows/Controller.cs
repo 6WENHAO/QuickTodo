@@ -33,6 +33,22 @@ public sealed class Controller
     private DispatcherTimer? _updateTimer;
     private int? _popupAnchorX;
     private bool _menuOpen;
+    private bool _modeChangedInSettings;
+    private bool _suppressDeactivate;
+    private DispatcherTimer? _hoverGuard;
+    private DispatcherTimer? _hoverDebounce;
+    private DispatcherTimer? _hoverTransition;
+    private bool? _pendingHover;
+    private long _popupHiddenAt;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct WinPoint { public int X; public int Y; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct WinRect { public int Left; public int Top; public int Right; public int Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetCursorPos(out WinPoint lpPoint);
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr hWnd, out WinRect lpRect);
 
     public PanelWindow Window { get; private set; } = null!;
     public RootView Root { get; private set; } = null!;
@@ -59,14 +75,12 @@ public sealed class Controller
             DeleteStep = (tid, sid) => DeleteStep(tid, sid),
             AddStep = (tid, title) => AddStep(tid, title),
         };
-        Sync.StatusChanged += () => { Settings?.RefreshSyncStatus(); };
+        Sync.StatusChanged += () => Dispatcher.UIThread.Post(() => Settings?.RefreshSyncStatus());
         Sync.RemoteMerged += () => Dispatcher.UIThread.Post(() => Rebuild(syncAfter: false));
         Sync.RemoteTagRules += OnRemoteTagRules;
         Sync.RemoteInbox += OnRemoteInbox;
-        Store.Changed += () => { if (!_applying) Sync.RequestSync(); };
+        Store.Changed += () => Sync.RequestSync();
     }
-
-    private bool _applying;
 
     // ---------- 启动 ----------
 
@@ -102,6 +116,7 @@ public sealed class Controller
         Diag.Log("username setup checked, did=" + _didPresentUsernameSetup);
 
         StartUpdateTimer();
+        StartHoverGuard();
         HandleStartupDeepLinks();
 
         if (Application.Current is { } app)
@@ -167,18 +182,35 @@ public sealed class Controller
 
         Sync.Configure(P);
         Rebuild(syncAfter: !initial);
-        if (!_settingsShowing)
+        var modeChanged = old.FloatingWindow != P.FloatingWindow;
+        if (modeChanged && _settingsShowing)
         {
-            if (!P.FloatingWindow)
-            {
-                if (old.FloatingWindow) { HidePopup(); }
-            }
-            else if (!initial && !old.FloatingWindow)
-            {
-                HidePopup();
-                ShowFloating();
-            }
+            // 设置页还开着，延后到 CloseSettings 归位，避免把设置窗口自己关掉
+            _modeChangedInSettings = true;
         }
+        else if (modeChanged && !initial)
+        {
+            ReconcileWindowMode();
+        }
+    }
+
+    /// <summary>按当前浮窗/弹窗设置让窗口归位。</summary>
+    private void ReconcileWindowMode(bool showPopupAfterSwitch = false)
+    {
+        if (P.FloatingWindow)
+        {
+            ShowFloating(reposition: false);
+            return;
+        }
+        _popupActive = false;
+        _temporaryVisible = false;
+        _hovered = false;
+        Window.Topmost = P.Top;
+        _suppressDeactivate = true;
+        try { Window.Hide(); }
+        finally { _suppressDeactivate = false; }
+        Window.ResetOpenAnimation();
+        if (showPopupAfterSwitch) ShowPopup();
     }
 
     public void ApplyColors()
@@ -186,40 +218,264 @@ public sealed class Controller
         var surfaceColor = ChromeVisible ? Prefs.Surface(Dark) : Pal.AColor(Prefs.Surface(Dark), P.Opacity / 100.0);
         Window.Surface.Background = Pal.B(surfaceColor);
         Window.Surface.BorderBrush = Pal.Alpha(Prefs.Ink(Dark), ChromeVisible ? 0.12 : 0.05);
-        Window.SetArrowColors(Prefs.Surface(Dark), Pal.AColor(Prefs.Ink(Dark), 0.12));
     }
 
     // ---------- 悬停 / 浮窗 ----------
 
     public static readonly bool DevForceChrome = Environment.GetEnvironmentVariable("QT_DEV_FORCE_CHROME") == "1";
 
-    public bool ChromeVisible => DevForceChrome || !P.AutoHide || _hovered || EditingId != null || _temporaryVisible;
+    // 设置界面打开时始终保持完整尺寸与不透明背景，不随鼠标移出收缩
+    public bool ChromeVisible => DevForceChrome || !P.AutoHide || _hovered || EditingId != null || _temporaryVisible || _settingsShowing;
 
+    /// <summary>用物理像素坐标判断鼠标是否真的在窗口矩形内，避免 Avalonia 内容切换后 IsPointerOver 状态卡住。</summary>
+    private bool CursorInsideWindow()
+    {
+        try
+        {
+            var handle = Window?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero) return false;
+            if (!GetCursorPos(out var pt) || !GetWindowRect(handle, out var rc)) return false;
+            return pt.X >= rc.Left && pt.X < rc.Right && pt.Y >= rc.Top && pt.Y < rc.Bottom;
+        }
+        catch { return false; }
+    }
+
+    private void StartHoverGuard()
+    {
+        _hoverGuard = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _hoverGuard.Tick += (_, _) =>
+        {
+            if (_exiting || _settingsShowing || _menuOpen || !P.FloatingWindow || !P.AutoHide) return;
+            if (!Window.IsVisible) return;
+            var inside = CursorInsideWindow();
+            if (inside != _hovered) { SetHovered(inside); return; }
+            CancelPendingHover(); // 光标已回到当前生效状态，取消尚未执行的防抖切换
+            if (Window.IsAnimatingSize || _hoverTransition != null) return; // 展开/收起动画进行中，不要抢先把尺寸校正到终点
+            // 状态与光标一致但尺寸被内容切换打断时，静默校正（不重定位，避免干扰拖拽）
+            var (w, h) = ChromeVisible ? (420d, 540d) : ComputeCollapsedSize();
+            if (Math.Abs(Window.Width - w) > 1 || Math.Abs(Window.Height - h) > 1)
+                Window.SetPanelSize(w, h, false);
+        };
+        _hoverGuard.Start();
+    }
+
+    private void SyncHoverAndShape()
+    {
+        CancelPendingHover();
+        StopHoverTransition(applyTarget: false);
+        var hovered = CursorInsideWindow();
+        if (_hovered != hovered)
+        {
+            _hovered = hovered;
+            ApplyColors();
+            Root.Refresh();
+        }
+        ApplyWindowShape(animated: false);
+    }
+
+    /// <summary>悬停状态变化入口：防抖后再真正切换，避免鼠标快速划过窗口边缘时动画反复启停、窗口抖动。</summary>
     public void SetHovered(bool value)
     {
+        if (_exiting || !P.FloatingWindow || _settingsShowing) return;
+        if (!value && _menuOpen) { CancelPendingHover(); return; } // 菜单弹出时鼠标会「离开」窗口，不能因此收起
+        if (_hovered == value) { CancelPendingHover(); return; }
+        if (_pendingHover == value) return; // 已调度同一目标，等待防抖到期即可
+        _pendingHover = value;
+        _hoverDebounce?.Stop();
+        // 移入稍快（跟手），移出多留一点缓冲，避免在边缘来回抖动
+        _hoverDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(value ? 60 : 160) };
+        _hoverDebounce.Tick += (_, _) =>
+        {
+            _hoverDebounce?.Stop();
+            var target = _pendingHover;
+            _pendingHover = null;
+            if (target is { } v) CommitHover(v);
+        };
+        _hoverDebounce.Start();
+    }
+
+    private void CancelPendingHover()
+    {
+        if (_pendingHover is null) return;
+        _pendingHover = null;
+        _hoverDebounce?.Stop();
+        _hoverDebounce = null;
+    }
+
+    private void CommitHover(bool value)
+    {
+        if (_exiting || !P.FloatingWindow || _settingsShowing) return;
+        if (!value && _menuOpen) return;
         if (_hovered == value) return;
-        if (!value && _menuOpen) return; // 菜单弹出时鼠标会「离开」窗口，不能因此收起
         var before = ChromeVisible;
         _hovered = value;
         if (before == ChromeVisible) return;
+        if (P.ShrinkOnExit && P.AnimateResize)
+        {
+            AnimateHoverTransition();
+            return;
+        }
+        StopHoverTransition(applyTarget: false);
         ApplyColors();
         Root.Refresh();
-        ApplyWindowShape(animated: P.ShrinkOnExit && P.AnimateResize);
+        ApplyWindowShape(animated: false);
     }
 
-    private void ApplyWindowShape(bool animated)
+    /// <summary>
+    /// 浮窗展开/收起过渡：全程只有一套内容（不再用位图快照叠第二层文字），
+    /// 先淡出旧内容、切换、再淡入新内容，面板底色透明度同步渐变，既没有重影也没有空白闪白。
+    /// </summary>
+    private void AnimateHoverTransition()
+    {
+        _hoverTransition?.Stop();
+        _hoverTransition = null;
+
+        var expanding = ChromeVisible;
+        var sw = Window.Width; var sh = Window.Height;
+        double toW = expanding ? 420d : sw, toH = expanding ? 540d : sh;
+        const double fadeOutDur = 0.065, sizeDur = 0.16, fadeInDur = 0.13;
+        var swapAt = fadeOutDur;
+        var start = DateTime.UtcNow;
+        var switched = false;
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _hoverTransition = timer;
+        timer.Tick += (_, _) =>
+        {
+            try
+            {
+                if (!ReferenceEquals(_hoverTransition, timer)) { timer.Stop(); return; }
+                var t = (DateTime.UtcNow - start).TotalSeconds;
+
+                if (!switched && t >= swapAt)
+                {
+                    // 旧内容已完全淡出（透明度 0）时才切换内容，两套文字不会同时出现
+                    switched = true;
+                    Window.ContentOpacity = 0;
+                    Root.Refresh();
+                    if (!expanding)
+                    {
+                        (toW, toH) = ComputeCollapsedSize();
+                        ApplyColors(); // 保持第一阶段已经渐变到的收起态半透明底色，不能再重置回不透明
+                    }
+                }
+
+                if (expanding)
+                {
+                    // 展开：尺寸边展开边把底色从收起态半透明渐变为展开态不透明
+                    var st = Math.Min(1, t / sizeDur);
+                    var es = Anim.Ease(st);
+                    Window.Width = sw + (toW - sw) * es;
+                    Window.Height = sh + (toH - sh) * es;
+                    ApplySurfaceTransition(true, Anim.Ease(st));
+                }
+                else if (!switched)
+                {
+                    // 收起第一阶段：文字淡出的同时，底色透明度同步从展开态不透明降到收起态半透明；
+                    // 不能等切换后再慢慢变，否则文字消失后窗口仍是一整块浅色底，看着就像闪白
+                    var outT = Math.Min(1, t / fadeOutDur);
+                    Window.ContentOpacity = 1 - Anim.Ease(outT);
+                    ApplySurfaceTransition(false, Anim.Ease(outT));
+                }
+
+                if (!switched)
+                {
+                    if (expanding) Window.ContentOpacity = 1 - Anim.Ease(Math.Min(1, t / fadeOutDur));
+                    return;
+                }
+
+                var since = Math.Max(0, t - swapAt);
+                var ft = Math.Min(1, since / fadeInDur);
+                Window.ContentOpacity = Anim.EaseOut(ft);
+
+                if (!expanding)
+                {
+                    // 收起第二阶段：窗口收拢到紧凑尺寸，底色已固定为目标半透明样式，只让新内容淡入
+                    var stc = Math.Min(1, since / sizeDur);
+                    var esc = 1 - Math.Pow(1 - stc, 3);
+                    Window.Width = sw + (toW - sw) * esc;
+                    Window.Height = sh + (toH - sh) * esc;
+                    if (stc >= 1 && ft >= 1)
+                    {
+                        Window.Width = toW; Window.Height = toH;
+                        Window.ContentOpacity = 1;
+                        ApplyColors();
+                        timer.Stop();
+                        if (ReferenceEquals(_hoverTransition, timer)) _hoverTransition = null;
+                    }
+                    return;
+                }
+
+                if (ft >= 1 && t >= sizeDur)
+                {
+                    Window.Width = 420; Window.Height = 540;
+                    Window.ContentOpacity = 1;
+                    ApplyColors();
+                    timer.Stop();
+                    if (ReferenceEquals(_hoverTransition, timer)) _hoverTransition = null;
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                timer.Stop();
+                if (ReferenceEquals(_hoverTransition, timer)) _hoverTransition = null;
+            }
+        };
+        timer.Start();
+    }
+
+    /// <summary>过渡中平滑插值面板底色/边框透明度：k=0 为旧状态样式，k=1 为目标状态样式。</summary>
+    private void ApplySurfaceTransition(bool toExpanded, double k)
+    {
+        k = Math.Clamp(k, 0, 1);
+        var baseColor = Prefs.Surface(Dark);
+        var collapsedAlpha = P.Opacity / 100.0;
+        double a0 = toExpanded ? collapsedAlpha : 1.0;
+        double a1 = toExpanded ? 1.0 : collapsedAlpha;
+        Window.Surface.Background = Pal.B(Pal.AColor(baseColor, a0 + (a1 - a0) * k));
+        double b0 = toExpanded ? 0.05 : 0.12;
+        double b1 = toExpanded ? 0.12 : 0.05;
+        Window.Surface.BorderBrush = Pal.Alpha(Prefs.Ink(Dark), b0 + (b1 - b0) * k);
+    }
+
+    /// <summary>停止浮窗过渡。applyTarget 为 true 时立即把窗口/内容定形到当前状态。</summary>
+    private void StopHoverTransition(bool applyTarget)
+    {
+        if (_hoverTransition != null)
+        {
+            _hoverTransition.Stop();
+            _hoverTransition = null;
+            Window.ContentOpacity = 1;
+            ApplyColors();
+        }
+        if (!applyTarget) return;
+        ApplyColors();
+        Root.Refresh();
+        ApplyWindowShape(animated: false);
+    }
+
+    private void ApplyWindowShape(bool animated, bool reposition = false)
     {
         if (!P.FloatingWindow) return;
+        if (_hoverTransition != null)
+        {
+            // 其他逻辑要求立即定形时，结束进行中的过渡
+            _hoverTransition.Stop();
+            _hoverTransition = null;
+            Window.ContentOpacity = 1;
+            ApplyColors();
+            Root.Refresh();
+        }
         if (ChromeVisible)
         {
-            Window.SetPanelSize(420, 540, false);
-            Window.PlaceTopRight(420, 540);
+            Window.SetPanelSize(420, 540, animated);
+            if (reposition) Window.PlaceTopRight(420, 540);
             return;
         }
         if (!P.ShrinkOnExit) { Window.SetPanelSize(420, 540, false); return; }
         var (w, h) = ComputeCollapsedSize();
         Window.SetPanelSize(w, h, animated);
-        Window.PlaceTopRight(w, h);
+        if (reposition) Window.PlaceTopRight(w, h);
     }
 
     private (double W, double H) ComputeCollapsedSize()
@@ -240,16 +496,21 @@ public sealed class Controller
     private IEnumerable<TodoItem> CollapsedItems() =>
         Store.Items.Where(t => CollapsedIds.Contains(t.Id));
 
-    public void ShowFloating()
+    public void ShowFloating(bool reposition = true)
     {
         if (!P.FloatingWindow) return;
-        Window.SetArrow(false);
-        ApplyWindowShape(animated: false);
+        // 从弹窗模式切回浮窗时，清理弹窗期间残留的临时可见/激活标记；
+        // 否则 _temporaryVisible 会一直让 ChromeVisible 为 true，鼠标移开不再收缩
+        _popupActive = false;
+        _temporaryVisible = false;
+        CancelPendingHover();
+        StopHoverTransition(applyTarget: false);
+        ApplyWindowShape(animated: false, reposition);
         if (!Window.IsVisible) Window.Show();
         if (Environment.GetEnvironmentVariable("QT_DEV_POS") == "center") Window.PlaceCenter();
-        _hovered = Window.IsPointerOver;
+        _hovered = CursorInsideWindow();
         Root.Refresh();
-        ApplyWindowShape(animated: false);
+        ApplyWindowShape(animated: false, reposition);
     }
 
     public void TogglePanel()
@@ -272,24 +533,34 @@ public sealed class Controller
         if (P.FloatingWindow) return;
         if (_settingsShowing) { HidePopup(); CloseSettings(); return; }
         if (_popupActive) { HidePopup(); return; }
+        // 点击托盘图标会先让弹窗失焦（Deactivated 早于托盘点击回调），这次点击的意图是收起弹窗，不能立刻再弹出
+        if (Environment.TickCount64 - _popupHiddenAt < 500) { _popupHiddenAt = 0; return; }
         ShowPopup();
     }
 
     public void ShowPopup()
     {
         if (P.FloatingWindow) return;
+        _popupHiddenAt = 0;
         _popupActive = true;
         _temporaryVisible = true;
-        Window.SetArrow(true);
-        Window.SetPanelSize(420, 540 + 12, false);
-        Window.Hide();
-        Window.Show();
-        Window.PlacePopup(420, 540 + 12, _popupAnchorX);
+        // 先取消可能仍在运行的关闭动画并复位整体变换，避免 Hide/Show 瞬间露出缩小的内容
+        Window.ResetOpenAnimation();
+        Window.SetPanelSize(420, 540, false);
+        _suppressDeactivate = true;
+        try
+        {
+            Window.Hide();
+            Window.Show();
+        }
+        finally { _suppressDeactivate = false; }
+        Window.PlacePopup(420, 540, _popupAnchorX);
         Window.Topmost = true;
-        Window.PlayOpenAnimation();
         Root.Refresh();
         ApplyColors();
         Root.Refresh();
+        // 内容/配色就绪后再播打开动画，避免动画首帧闪出旧内容
+        Window.PlayOpenAnimation();
         Sync.RequestSync();
     }
 
@@ -303,16 +574,19 @@ public sealed class Controller
         {
             if (_popupActive) return;
             Window.Hide();
-            Window.SetArrow(false);
             Window.Topmost = P.Top;
         });
     }
 
     public void OnWindowDeactivated()
     {
-        if (_menuOpen) return; // 弹出菜单抢走了激活状态
+        if (_suppressDeactivate || _menuOpen) return; // 重显窗口/弹出菜单时不应触发收起
         if (P.FloatingWindow) return;
-        if (_popupActive && !_settingsShowing) HidePopup();
+        if (_popupActive && !_settingsShowing)
+        {
+            _popupHiddenAt = Environment.TickCount64;
+            HidePopup();
+        }
     }
 
     public void SetPopupAnchor(int x) => _popupAnchorX = x;
@@ -788,16 +1062,20 @@ public sealed class Controller
         {
             Settings = new SettingsView(this);
         }
+        Settings.Reopen();
         _settingsShowing = true;
+        Window.ResetOpenAnimation();
         Settings.SyncFromController();
+        Window.SetContent(Settings);
+        // _settingsShowing 已置为 true，这里刷新配色可让设置页在弹窗模式下也保持不透明背景
+        ApplyColors();
         if (P.FloatingWindow)
         {
-            Window.SetContent(Settings);
+            ApplyWindowShape(animated: false);
         }
         else
         {
-            Window.SetContent(Settings);
-            Window.SetPanelSize(420, 540 + 12, false);
+            Window.SetPanelSize(420, 540, false);
         }
         Window.Show();
         Window.Activate();
@@ -807,10 +1085,28 @@ public sealed class Controller
     {
         if (!_settingsShowing) return;
         _settingsShowing = false;
+        // 先提交输入框内容并进入关闭态，防止 SetContent 拆视觉树时失焦回调重入修改正在移除的控件
+        Settings?.PrepareForClose();
         Window.SetContent(Root);
-        Window.SetPanelSize(420, 540 + (P.FloatingWindow ? 0 : 12), false);
-        if (P.FloatingWindow) Root.Refresh();
-        else Root.Refresh();
+        ApplyColors();
+        Root.Refresh();
+        if (_modeChangedInSettings)
+        {
+            _modeChangedInSettings = false;
+            ReconcileWindowMode(showPopupAfterSwitch: !P.FloatingWindow);
+        }
+        else if (P.FloatingWindow) SyncHoverAndShape();
+        else
+        {
+            _popupActive = false;
+            _temporaryVisible = false;
+            _hovered = false;
+            _suppressDeactivate = true;
+            try { Window.Hide(); }
+            finally { _suppressDeactivate = false; }
+            Window.ResetOpenAnimation();
+            Window.Topmost = P.Top;
+        }
     }
 
     public void SetSettingsShowing(bool showing) => _settingsShowing = showing;
@@ -972,7 +1268,7 @@ public sealed class Controller
         }
         if (!Window.IsVisible)
         {
-            if (P.FloatingWindow) ShowFloating(); else ShowPopup();
+            if (P.FloatingWindow) ShowFloating(reposition: false); else ShowPopup();
         }
         Window.Activate();
     }
@@ -981,7 +1277,7 @@ public sealed class Controller
     {
         if (!Window.IsVisible)
         {
-            if (P.FloatingWindow) ShowFloating(); else ShowPopup();
+            if (P.FloatingWindow) ShowFloating(reposition: false); else ShowPopup();
         }
         await HandleDeepLink(url);
     }
@@ -992,6 +1288,9 @@ public sealed class Controller
     {
         if (_exiting) return;
         _exiting = true;
+        _hoverGuard?.Stop();
+        CancelPendingHover();
+        StopHoverTransition(applyTarget: false);
         P.Save();
         _tray?.Dispose();
         _lifetime.Shutdown();

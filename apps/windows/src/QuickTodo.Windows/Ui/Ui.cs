@@ -216,7 +216,7 @@ public sealed class Switch : Border
         _thumb.Width = 18; _thumb.Height = 18; _thumb.CornerRadius = new CornerRadius(9);
         _thumb.Background = Brushes.White;
         _thumb.HorizontalAlignment = HorizontalAlignment.Left;
-        _thumb.Margin = new Thickness(2, 2, 0, 0);
+        _thumb.Margin = new Thickness(2, 0, 0, 0);
         _thumb.VerticalAlignment = VerticalAlignment.Center;
         Child = _thumb;
         PointerPressed += (_, e) => { e.Handled = true; if (!EnabledState) return; _on = !_on; Refresh(); Toggled?.Invoke(_on); };
@@ -228,6 +228,6 @@ public sealed class Switch : Border
         Background = Pal.B(_on ? Tint : Color.Parse("#9AA7A5"));
         Opacity = EnabledState ? 1 : 0.4;
         _thumb.HorizontalAlignment = _on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        _thumb.Margin = new Thickness(_on ? 0 : 2, 2, _on ? 2 : 0, 0);
+        _thumb.Margin = new Thickness(_on ? 0 : 2, 0, _on ? 2 : 0, 0);
     }
 }

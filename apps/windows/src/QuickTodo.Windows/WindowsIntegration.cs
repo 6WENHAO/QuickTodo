@@ -42,8 +42,10 @@ public static class WindowsIntegration
 
     public static void Listen(Action<string> onCommand)
     {
+        if (!OperatingSystem.IsWindows()) return;
         _ = Task.Run(async () =>
         {
+            if (!OperatingSystem.IsWindows()) return;
             while (true)
             {
                 try

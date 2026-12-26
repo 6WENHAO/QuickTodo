@@ -18,8 +18,8 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 $selfContained = if ($RuntimeFramework) { "false" } else { "true" }
 
+# 文件夹式发布：分层更新需要安装目录里存在 QuickTodo.dll，不能用 PublishSingleFile
 dotnet publish src/QuickTodo.Windows -c Release -r $Runtime --self-contained $selfContained `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
   -p:DebugType=none -o $out
 if ($LASTEXITCODE -ne 0) { throw "构建失败（dotnet publish 退出码 $LASTEXITCODE）" }
 

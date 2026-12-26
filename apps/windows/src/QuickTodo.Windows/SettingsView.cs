@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using QuickTodo.Windows.Ui;
 
@@ -26,13 +29,33 @@ public sealed class SettingsView : Panel
     private readonly TextBlock _previewDate = new() { Text = "今天", FontSize = 12 };
     private readonly Border _previewMark = new();
     private readonly StackPanel _tagList = new();
+    private readonly List<TextBlock> _inkTexts = new();
+    private readonly List<TextBlock> _mutedTexts = new();
+    private readonly List<Border> _dividers = new();
+    private readonly List<Segmented> _segments = new();
     private bool _updating;
+    private bool _closing;
+    private TextBox? _urlBox;
+    private TextBox? _userBox;
+
+    /// <summary>关闭设置页前：先提交还在编辑中的输入框内容，再进入关闭态阻止失焦触发的重入。</summary>
+    public void PrepareForClose()
+    {
+        if (_urlBox is not null) CommitServer(_urlBox.Text, null);
+        if (_userBox is not null) CommitServer(null, _userBox.Text);
+        _closing = true;
+    }
+
+    public void Reopen() => _closing = false;
 
     public SettingsView(Controller c)
     {
         _c = c;
         ClipToBounds = true;
 
+        _segments.Add(_tabs);
+        _mutedTexts.Add(_syncStatus);
+        _mutedTexts.Add(_tagSummary);
         _tabs.SelectionChanged += i => { if (_updating) return; ShowPage(i); };
         Children.Add(_tabs);
 
@@ -134,12 +157,20 @@ public sealed class SettingsView : Panel
         Children.Add(_preview);
     }
 
-    private static Border Divider() => new() { Height = 1, Background = Pal.Alpha(Color.Parse("#112529"), 0.08), Margin = new Thickness(15, 0, 15, 0) };
+    private TextBlock InkText(TextBlock tb) { _inkTexts.Add(tb); return tb; }
+    private TextBlock MutedText(TextBlock tb) { _mutedTexts.Add(tb); return tb; }
+
+    private Border Divider()
+    {
+        var b = new Border { Height = 1, Background = Pal.Alpha(Prefs.Ink(false), 0.08), Margin = new Thickness(15, 0, 15, 0) };
+        _dividers.Add(b);
+        return b;
+    }
 
     private StackPanel Group(string title, params Control[] rows)
     {
         var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-        sp.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(3, 0, 0, 6) });
+        sp.Children.Add(InkText(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(3, 0, 0, 6) }));
         var card = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(0, 4, 0, 4) };
         var inner = new StackPanel();
         for (int i = 0; i < rows.Length; i++)
@@ -155,7 +186,7 @@ public sealed class SettingsView : Panel
     private Grid Row(string title, Control control, double height = 44)
     {
         var grid = new Grid { Height = height, ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        grid.Children.Add(new TextBlock { Text = title, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(15, 0, 8, 0) });
+        grid.Children.Add(InkText(new TextBlock { Text = title, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(15, 0, 8, 0) }));
         control.VerticalAlignment = VerticalAlignment.Center;
         control.Margin = new Thickness(0, 0, 14, 0);
         Grid.SetColumn(control, 1);
@@ -172,19 +203,22 @@ public sealed class SettingsView : Panel
     private void BuildAppearancePage(StackPanel page)
     {
         var theme = new Segmented(new[] { "跟随系统", "浅色", "深色" }, 0, 11.5) { Width = 254 };
+        _segments.Add(theme);
         theme.SelectionChanged += i => { if (_updating) return; var p = Clone(); p.Theme = i; Commit(p); };
         _bindings.Add(() => theme.SelectedIndex = _c.P.Theme);
 
         var accent = new Segmented(Pal.AccentNames, 0, 11.5) { Width = 254 };
+        _segments.Add(accent);
         accent.SelectionChanged += i => { if (_updating) return; var p = Clone(); p.Accent = i; Commit(p); };
         _bindings.Add(() => accent.SelectedIndex = _c.P.Accent);
 
         var fontSlider = new Slider { Minimum = 13, Maximum = 20, Width = 190, TickFrequency = 1, IsSnapToTickEnabled = true };
         var fontValue = new TextBlock { FontSize = 12, Width = 48, TextAlignment = TextAlignment.Right };
+        InkText(fontValue);
         fontSlider.ValueChanged += (_, _) => { if (_updating) return; var p = Clone(); p.FontSize = (int)Math.Round(fontSlider.Value); Commit(p); };
         _bindings.Add(() => { _updating = true; fontSlider.Value = _c.P.FontSize; fontValue.Text = _c.P.FontSize + " pt"; _updating = false; });
         var fontRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-        fontRow.Children.Add(new TextBlock { Text = "字号", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(15, 0, 8, 0), FontSize = 12.5 });
+        fontRow.Children.Add(InkText(new TextBlock { Text = "字号", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(15, 0, 8, 0), FontSize = 12.5 }));
         Grid.SetColumn(fontSlider, 1); fontRow.Children.Add(fontSlider);
         Grid.SetColumn(fontValue, 2); fontRow.Children.Add(fontValue);
         fontValue.Margin = new Thickness(0, 0, 14, 0); fontValue.VerticalAlignment = VerticalAlignment.Center;
@@ -203,10 +237,12 @@ public sealed class SettingsView : Panel
     private void BuildTaskPage(StackPanel page)
     {
         var imp = new Segmented(new[] { "高", "中", "低" }, 1, 11.5) { Width = 254 };
+        _segments.Add(imp);
         imp.SelectionChanged += i => { if (_updating) return; var p = Clone(); p.Importance = i; Commit(p); };
         _bindings.Add(() => imp.SelectedIndex = _c.P.Importance);
 
         var dl = new Segmented(new[] { "无", "今天", "明天", "一周后" }, 1, 11.5) { Width = 254 };
+        _segments.Add(dl);
         dl.SelectionChanged += i => { if (_updating) return; var p = Clone(); p.Deadline = i; Commit(p); };
         _bindings.Add(() => dl.SelectedIndex = _c.P.Deadline);
 
@@ -217,7 +253,7 @@ public sealed class SettingsView : Panel
 
         page.Children.Add(Group("新建待办的默认值", Row("重要程度", imp), Row("截止日期", dl)));
         page.Children.Add(Group("列表显示", Row("显示截止日期", showDates), Row("显示重要程度", showPriority)));
-        page.Children.Add(new TextBlock { Text = "已完成只显示在「完成」视图中，其它分类不再混入。", FontSize = 12, Margin = new Thickness(3, 0, 0, 0) });
+        page.Children.Add(MutedText(new TextBlock { Text = "已完成只显示在「完成」视图中，其它分类不再混入。", FontSize = 12, Margin = new Thickness(3, 0, 0, 0) }));
     }
 
     // ---------- 浮窗 ----------
@@ -256,10 +292,11 @@ public sealed class SettingsView : Panel
         page.Children.Add(Group("浮窗与鼠标悬停", rows.ToArray()));
     }
 
-    private static Grid SliderRow(string title, Slider slider, TextBlock value)
+    private Grid SliderRow(string title, Slider slider, TextBlock value)
     {
         var grid = new Grid { Height = 44, ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-        grid.Children.Add(new TextBlock { Text = title, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(15, 0, 8, 0) });
+        grid.Children.Add(InkText(new TextBlock { Text = title, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(15, 0, 8, 0) }));
+        InkText(value);
         slider.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(slider, 1); grid.Children.Add(slider);
         value.Margin = new Thickness(0, 0, 14, 0); value.VerticalAlignment = VerticalAlignment.Center; value.Width = 56; value.TextAlignment = TextAlignment.Right; value.FontSize = 12;
@@ -272,11 +309,13 @@ public sealed class SettingsView : Panel
     private void BuildSyncPage(StackPanel page)
     {
         var url = new TextBox { FontSize = 12, Width = 250, Watermark = "https://quicktodo.askhow.top" };
-        url.LostFocus += (_, _) => CommitServer(url.Text, null);
+        url.LostFocus += (_, _) => { if (_closing) return; CommitServer(url.Text, null); };
         _bindings.Add(() => url.Text = _c.P.SyncURL);
         var user = new TextBox { FontSize = 12, Width = 250, Watermark = "自定义用户名（各设备保持一致）" };
-        user.LostFocus += (_, _) => CommitServer(null, user.Text);
+        user.LostFocus += (_, _) => { if (_closing) return; CommitServer(null, user.Text); };
         _bindings.Add(() => user.Text = _c.P.SyncUser);
+        _urlBox = url;
+        _userBox = user;
 
         var auto = new Switch(); auto.Toggled += v => { if (_updating) return; var p = Clone(); p.AutoSync = v; Commit(p); };
         _bindings.Add(() => auto.IsOn = _c.P.AutoSync);
@@ -316,9 +355,12 @@ public sealed class SettingsView : Panel
 
     private void CommitServer(string? urlText, string? userText)
     {
+        if (_closing) return;
         var p = Clone();
         if (urlText is not null) p.SyncURL = string.IsNullOrWhiteSpace(urlText) ? Prefs.DefaultSyncURL : urlText.Trim();
         if (userText is not null) p.SyncUser = userText.Trim();
+        // 值没变化就不提交，避免关闭设置时失焦触发无谓的重建
+        if (p.SyncURL == _c.P.SyncURL && p.SyncUser == _c.P.SyncUser) return;
         Commit(p);
     }
 
@@ -326,8 +368,8 @@ public sealed class SettingsView : Panel
 
     private void BuildTagPage(StackPanel page)
     {
-        page.Children.Add(new TextBlock { Text = "自动标签", FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(3, 0, 0, 0) });
-        page.Children.Add(new TextBlock { Text = "录入标签和匹配词，保存待办时自动补标签。匹配词不区分大小写；匹配位置可多选。", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 4, 0, 6) });
+        page.Children.Add(InkText(new TextBlock { Text = "自动标签", FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(3, 0, 0, 0) }));
+        page.Children.Add(MutedText(new TextBlock { Text = "录入标签和匹配词，保存待办时自动补标签。匹配词不区分大小写；匹配位置可多选。", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 4, 0, 6) }));
 
         var scroll = new ScrollViewer { Height = 186, Content = _tagList };
         page.Children.Add(scroll);
@@ -347,7 +389,7 @@ public sealed class SettingsView : Panel
 
         _tagSummary.Margin = new Thickness(3, 4, 0, 0);
         page.Children.Add(_tagSummary);
-        page.Children.Add(new TextBlock { Text = "规则随用户名同步。删除规则不会移除已加到待办上的标签。", FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 4, 0, 0) });
+        page.Children.Add(MutedText(new TextBlock { Text = "规则随用户名同步。删除规则不会移除已加到待办上的标签。", FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 4, 0, 0) }));
 
         RefreshTagList();
     }
@@ -355,10 +397,12 @@ public sealed class SettingsView : Panel
     private void RefreshTagList()
     {
         _tagList.Children.Clear();
+        var dark = _c.Dark;
+        var ink = Prefs.Ink(dark); var muted = Prefs.Muted(dark);
         var rules = _c.P.TagRules;
         if (rules.Count == 0)
         {
-            _tagList.Children.Add(new TextBlock { Text = "还没有规则。点「添加规则…」录入第一个自动标签。", FontSize = 12, Margin = new Thickness(3, 4, 0, 0) });
+            _tagList.Children.Add(new TextBlock { Text = "还没有规则。点「添加规则…」录入第一个自动标签。", FontSize = 12, Margin = new Thickness(3, 4, 0, 0), Foreground = Pal.B(muted) });
             return;
         }
         for (int i = 0; i < rules.Count; i++)
@@ -367,7 +411,7 @@ public sealed class SettingsView : Panel
             var idx = i;
             var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
             var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-            top.Children.Add(new TextBlock { Text = "#" + rule.Tag, FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            top.Children.Add(new TextBlock { Text = "#" + rule.Tag, FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Pal.B(ink) });
             var edit = new Button { Content = "编辑", FontSize = 11 };
             edit.Click += async (_, _) => await EditTagRule(idx);
             var del = new Button { Content = "删除", FontSize = 11, Margin = new Thickness(4, 0, 0, 0) };
@@ -376,7 +420,7 @@ public sealed class SettingsView : Panel
             Grid.SetColumn(del, 2); top.Children.Add(del);
             sp.Children.Add(top);
             var fname = (rule.Fields.Contains("title") ? "标题" : "") + (rule.Fields.Contains("title") && rule.Fields.Contains("progress") ? " + " : "") + (rule.Fields.Contains("progress") ? "步骤" : "");
-            sp.Children.Add(new TextBlock { Text = string.Join("、", rule.Terms) + "  ·  " + fname, FontSize = 11 });
+            sp.Children.Add(new TextBlock { Text = string.Join("、", rule.Terms) + "  ·  " + fname, FontSize = 11, Foreground = Pal.B(muted) });
             sp.Children.Add(Divider());
             _tagList.Children.Add(sp);
         }
@@ -439,9 +483,9 @@ public sealed class SettingsView : Panel
     private void BuildAboutPage(StackPanel page)
     {
         var info = new StackPanel { Margin = new Thickness(3, 0, 0, 4) };
-        info.Children.Add(new TextBlock { Text = "基本信息", FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
-        info.Children.Add(new TextBlock { Text = "应用    QuickTodo · 快速待办", FontSize = 12, Margin = new Thickness(0, 2, 0, 2) });
-        info.Children.Add(new TextBlock { Text = "版本    v" + UpdateService.CurrentVersion, FontSize = 12, Margin = new Thickness(0, 2, 0, 2) });
+        info.Children.Add(InkText(new TextBlock { Text = "基本信息", FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) }));
+        info.Children.Add(InkText(new TextBlock { Text = "应用    QuickTodo · 快速待办", FontSize = 12, Margin = new Thickness(0, 2, 0, 2) }));
+        info.Children.Add(InkText(new TextBlock { Text = "版本    v" + UpdateService.CurrentVersion, FontSize = 12, Margin = new Thickness(0, 2, 0, 2) }));
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
         var docs = new Button { Content = "打开完整文档 ↗", FontSize = 12 };
         docs.Click += (_, _) => WindowsIntegration.OpenUrl("https://6wenhao.github.io/QuickTodo/");
@@ -454,7 +498,7 @@ public sealed class SettingsView : Panel
         var upd = new Button { Content = "检查更新…", FontSize = 12, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         upd.Click += async (_, _) => await _c.CheckForUpdates(true);
         page.Children.Add(upd);
-        page.Children.Add(new TextBlock { Text = "数据：%APPDATA%\\QuickTodo\\tasks.json", FontSize = 11, Margin = new Thickness(3, 12, 0, 0) });
+        page.Children.Add(MutedText(new TextBlock { Text = "数据：%APPDATA%\\QuickTodo\\tasks.json", FontSize = 11, Margin = new Thickness(3, 12, 0, 0) }));
     }
 
     // ---------- 状态 ----------
@@ -463,6 +507,7 @@ public sealed class SettingsView : Panel
 
     private void Commit(Prefs next)
     {
+        if (_closing) return;
         _c.ApplyPreferences(next);
         SyncFromController();
     }
@@ -490,10 +535,76 @@ public sealed class SettingsView : Panel
         _syncStatus.Text = _c.Sync.Status;
     }
 
+    /// <summary>给设置页里的 Button / TextBox 按当前深浅主题上色（应用固定浅色 Fluent 主题，深色下默认控件会黑字黑底）。</summary>
+    private void ApplyControlStyles(bool dark)
+    {
+        var ink = Prefs.Ink(dark);
+        var btnBg = Pal.AColor(ink, dark ? 0.09 : 0.06);
+        var hoverBg = dark ? Color.Parse("#2E3D42") : Color.Parse("#EAF0EF");
+        var pressBg = dark ? Color.Parse("#3A4B51") : Color.Parse("#DFE7E5");
+        var inputBg = dark ? Color.Parse("#202D31") : Colors.White;
+        var inputBorder = dark ? Pal.AColor(ink, 0.18) : Color.Parse("#D2DCDA");
+
+        Styles.Clear();
+
+        void Add(Func<Selector?, Selector> selector, params (AvaloniaProperty Prop, object Value)[] setters)
+        {
+            var style = new Style(selector);
+            foreach (var (prop, value) in setters) style.Setters.Add(new Setter(prop, value));
+            Styles.Add(style);
+        }
+
+        Add(x => x.OfType<Button>(),
+            (Button.ForegroundProperty, Pal.B(ink)),
+            (Button.BackgroundProperty, Pal.B(btnBg)),
+            (Button.BorderBrushProperty, Pal.B(Pal.AColor(ink, dark ? 0.16 : 0.08))));
+        Add(x => x.OfType<Button>().Class(":pointerover").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"),
+            (ContentPresenter.BackgroundProperty, Pal.B(hoverBg)),
+            (ContentPresenter.ForegroundProperty, Pal.B(ink)),
+            (ContentPresenter.BorderBrushProperty, Pal.B(Pal.AColor(ink, 0.20))));
+        Add(x => x.OfType<Button>().Class(":pressed").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"),
+            (ContentPresenter.BackgroundProperty, Pal.B(pressBg)),
+            (ContentPresenter.ForegroundProperty, Pal.B(ink)));
+
+        Add(x => x.OfType<TextBox>(),
+            (TextBox.ForegroundProperty, Pal.B(ink)),
+            (TextBox.BackgroundProperty, Pal.B(inputBg)),
+            (TextBox.BorderBrushProperty, Pal.B(inputBorder)),
+            (TextBox.CaretBrushProperty, Pal.B(ink)));
+        // Fluent 主题在 :focus / :pointerover 下会给文本呈现器单独的深色前景（固定浅色主题），
+        // 深色设置页里必须一并覆写，否则聚焦输入时文字几乎看不见
+        Add(x => x.OfType<TextBox>().Template().OfType<TextPresenter>(),
+            (TextElement.ForegroundProperty, Pal.B(ink)));
+        Add(x => x.OfType<TextBox>().Class(":pointerover").Template().OfType<TextPresenter>(),
+            (TextElement.ForegroundProperty, Pal.B(ink)));
+        Add(x => x.OfType<TextBox>().Class(":focus").Template().OfType<TextPresenter>(),
+            (TextElement.ForegroundProperty, Pal.B(ink)));
+        Add(x => x.OfType<TextBox>().Class(":pointerover"),
+            (TextBox.ForegroundProperty, Pal.B(ink)),
+            (TextBox.BackgroundProperty, Pal.B(inputBg)),
+            (TextBox.BorderBrushProperty, Pal.B(Pal.AColor(ink, 0.35))));
+        Add(x => x.OfType<TextBox>().Class(":focus"),
+            (TextBox.ForegroundProperty, Pal.B(ink)),
+            (TextBox.BackgroundProperty, Pal.B(inputBg)),
+            (TextBox.BorderBrushProperty, Pal.B(Pal.AColor(_c.P.Tint(dark), 0.85))));
+        Add(x => x.OfType<TextBox>().Class(":pointerover").Template().OfType<Border>().Name("PART_BorderElement"),
+            (Border.BackgroundProperty, Pal.B(inputBg)),
+            (Border.BorderBrushProperty, Pal.B(Pal.AColor(ink, 0.35))));
+        Add(x => x.OfType<TextBox>().Class(":focus").Template().OfType<Border>().Name("PART_BorderElement"),
+            (Border.BackgroundProperty, Pal.B(inputBg)),
+            (Border.BorderBrushProperty, Pal.B(Pal.AColor(_c.P.Tint(dark), 0.85))));
+    }
+
     private void ApplyColors()
     {
         var dark = _c.Dark;
         var ink = Prefs.Ink(dark); var muted = Prefs.Muted(dark);
+        ApplyControlStyles(dark);
+        // 深浅色主题下统一给设置页文字上色：默认 Fluent 浅色主题的深色文字在深色面板上会看不清
+        foreach (var tb in _inkTexts) tb.Foreground = Pal.B(ink);
+        foreach (var tb in _mutedTexts) tb.Foreground = Pal.B(muted);
+        foreach (var d in _dividers) d.Background = Pal.Alpha(ink, dark ? 0.12 : 0.08);
+        foreach (var seg in _segments) seg.SetColors(dark);
         _hint.Foreground = Pal.B(muted); _syncStatus.Foreground = Pal.B(muted);
         _preview.Background = Pal.Alpha(_c.P.Tint(dark), 0.08);
         _preview.BorderBrush = Pal.Alpha(_c.P.Tint(dark), 0.18);
