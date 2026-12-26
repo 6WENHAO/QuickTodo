@@ -66,7 +66,7 @@
       <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 与 Windows 原生客户端、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、好友直接分享、收件箱、一键导入和自动更新。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.6.0.dmg">下载 macOS 1.6.0</a>
-        <a class="btn" href="https://quicktodo.askhow.top/download/QuickTodo-1.6.0-win-x64.zip">下载 Windows 1.6.0</a>
+        <a class="btn" href="https://quicktodo.askhow.top/download/QuickTodo-1.6.1-win-x64.zip">下载 Windows 1.6.1</a>
         <a class="btn" href="https://quicktodo.askhow.top/app">打开网页版</a>
         <a class="btn ghost" href="https://github.com/6WENHAO/QuickTodo">GitHub 源码</a>
       </div>
@@ -90,7 +90,7 @@
         <tbody>
           <tr><td>macOS</td><td><span class="badge ok">已实现</span></td><td>AppKit / Swift 原生客户端，见下方文档</td></tr>
           <tr><td>网页版</td><td><span class="badge ok">已实现</span></td><td><a href="https://quicktodo.askhow.top/app">quicktodo.askhow.top/app</a>，由同步服务提供；根地址是产品首页</td></tr>
-          <tr><td>Windows</td><td><span class="badge ok">已实现</span></td><td>Avalonia 原生客户端（按 mac 版界面移植），<a href="https://quicktodo.askhow.top/download/QuickTodo-1.6.0-win-x64.zip">下载 .zip</a>（v1.6.0）· <code>apps/windows/</code></td></tr>
+          <tr><td>Windows</td><td><span class="badge ok">已实现</span></td><td>Avalonia 原生客户端（按 mac 版界面移植），<a href="https://quicktodo.askhow.top/download/QuickTodo-1.6.1-win-x64.zip">下载 .zip</a>（v1.6.1）· <code>apps/windows/</code></td></tr>
           <tr><td>iOS</td><td><span class="badge">预留</span></td><td><code>apps/ios/</code></td></tr>
           <tr><td>Android</td><td><span class="badge">预留</span></td><td><code>apps/android/</code></td></tr>
           <tr><td>鸿蒙</td><td><span class="badge">预留</span></td><td><code>apps/harmony/</code></td></tr>
@@ -111,7 +111,7 @@
       </ol>
       <h3>Windows</h3>
       <ol class="steps">
-        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.6.0-win-x64.zip">QuickTodo-1.6.0-win-x64.zip</a>（约 43 MB，全量包已含 .NET 9 运行时），解压整个文件夹后双击 <code>QuickTodo.exe</code>。</li>
+        <li>下载 <a href="https://quicktodo.askhow.top/download/QuickTodo-1.6.1-win-x64.zip">QuickTodo-1.6.1-win-x64.zip</a>（约 43 MB，全量包已含 .NET 9 运行时），解压整个文件夹后双击 <code>QuickTodo.exe</code>。</li>
         <li>以后升级：设置 → 关于 → 检查更新… → 一键更新。只下载约 10 MB 的更新包（<code>windowsUpdate</code>，只含 app 层文件、不含 .NET 运行时），自动覆盖并重启。</li>
         <li>界面与 mac 版一致：420 × 540 浮窗、悬停收起展开；关闭浮窗后可点系统托盘图标弹出待办窗口。</li>
         <li>首次启动输入用户名；同步地址默认 <code>https://quicktodo.askhow.top</code>，可在托盘右键 → 设置 → 同步 里改。</li>
@@ -342,13 +342,13 @@ POST /api/settings
   "sha256": "9d38bca23cab3a29d8b6ca21ad43d600c3fc26db446f353cdef8a83c2e364b71",
   "dmg": "/download/QuickTodo-1.6.0.dmg",
   "dmgSha256": "277d92f0cab0166ede86a33f152c0a4d8bda3dee29e81869fef27090c34cce4d",
-  "windows": "/download/QuickTodo-1.6.0-win-x64.zip",
-  "windowsSha256": "e8791175487fa8b0c4cbfe32d9320d0a3ff040d4404bf41ce06014eb1e7432c7",
-  "windowsVersion": "1.6.0",
-  "windowsUpdate": "/download/QuickTodo-1.6.0-win-x64-update.zip",
-  "windowsUpdateSha256": "44ebc9f9bc7d6eedee4a5d89b930802c463ced5bb501a61978a796d768ffd804",
-  "windowsUpdateSize": 9970789,
-  "notes": "分享支持直接发送给好友并保存好友名单，对方在收件箱一键导入。"
+  "windows": "/download/QuickTodo-1.6.1-win-x64.zip",
+  "windowsSha256": "202f898e70447b4f04bd9232ceaf21a7076f96ff7c8b2bc0c3be349dfd0aaf54",
+  "windowsVersion": "1.6.1",
+  "windowsUpdate": "/download/QuickTodo-1.6.1-win-x64-update.zip",
+  "windowsUpdateSha256": "de259ae5e1bbe499d600f18317da40159d04320a3cfeb958b4c74ae0e1fd2db5",
+  "windowsUpdateSize": 9974383,
+  "notes": "Windows 1.6.1 修复托盘图标、浮窗定位、深色主题和动画；分享支持直接发送给好友并保存好友名单。"
 }</code></pre>
     </section>
 
@@ -418,6 +418,7 @@ python3 sync_server.py --port 8787</code></pre>
     <section id="changelog">
       <h2>更新日志</h2>
       <div class="timeline">
+        <article><span>2026-12-26</span><h3>Windows 1.6.1</h3><p>修复托盘图标注册与显示；设置页保持展开并同步悬停状态；窗口缩放不再跳动，弹窗锚定托盘图标并修正 DPI / 工作区定位；修复深色主题可读性与焦点输入导致的崩溃；悬停加入防抖，折叠 / 展开改为单层淡入。</p></article>
         <article><span>2026-12-23</span><h3>v1.6.0</h3><p>分享可直接发给 QuickTodo 用户名：支持保存好友、下次直接选择；对方在顶栏「收件箱」收到并一键导入或忽略。macOS、Windows、网页版均支持。</p></article>
         <article><span>2026-12-23</span><h3>v1.5.0</h3><p>标签视图的每个标签分组标题右侧新增「分享」：可把该标签下全部未完成待办生成 7 天只读分享页，并可一键导入整个标签；macOS、Windows 和网页版均支持。</p></article>
         <article><span>2026-12-23</span><h3>v1.4.0</h3><p>设置新增「标签」页：自定义自动标签规则，一个标签可录入多个匹配词，并按标题 / 进度步骤匹配；新增、编辑或加步骤时自动补标签，规则按用户名同步，可应用到现有待办。</p></article>

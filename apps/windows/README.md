@@ -26,9 +26,18 @@ dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained true
 dotnet publish src/QuickTodo.Windows -c Release -r win-x64 --self-contained false -p:DebugType=none -o dist\applist
 ~~~
 
-发布 3 个产物：`QuickTodo-1.6.0-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
-`QuickTodo-1.6.0-win-x64-update.zip`（更新包，只含 app 层 32 个文件，约 10MB）、
+发布 3 个产物：`QuickTodo-1.6.1-win-x64.zip`（全量，含 .NET 运行时，约 43MB）、
+`QuickTodo-1.6.1-win-x64-update.zip`（更新包，只含 app 层 32 个文件，约 10MB）、
 `update.json` 里 `windows` / `windowsSha256` / `windowsVersion` / `windowsUpdate` / `windowsUpdateSha256` / `windowsUpdateSize`。
+
+### Windows 1.6.1 修复
+
+- 修复托盘图标注册与显示（RegisterWindowMessageW、图标回退、TaskbarCreated 重建）。
+- 设置页保持展开；关闭后同步悬停状态，切换模式立即生效。
+- 改变窗口尺寸时不再跳动；弹窗锚定托盘图标；修正 DPI / 工作区定位。
+- 移除折叠态滚动条和内容切换后的旧指针状态。
+- 修复深色主题文字 / 输入可读性，以及关闭设置时焦点输入导致的崩溃。
+- 开关圆钮居中；悬停加入防抖；折叠 / 展开改为单层淡入并同步背景透明度。
 
 ## Windows 分层更新（1.4.3 起）
 
