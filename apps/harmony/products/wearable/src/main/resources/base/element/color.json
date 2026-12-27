@@ -1,0 +1,36 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#070A16"
+    },
+    {
+      "name": "card_bg",
+      "value": "#141B35"
+    },
+    {
+      "name": "card_text_primary",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "card_text_secondary",
+      "value": "#A0A4AB"
+    },
+    {
+      "name": "brand",
+      "value": "#2F6BFF"
+    },
+    {
+      "name": "qt_warn",
+      "value": "#F58A00"
+    },
+    {
+      "name": "qt_danger",
+      "value": "#E5484D"
+    },
+    {
+      "name": "qt_surface",
+      "value": "#1C1F26"
+    }
+  ]
+}

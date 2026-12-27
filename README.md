@@ -16,7 +16,7 @@
 | Windows | 已实现（Avalonia / .NET 9） | [apps/windows/README.md](apps/windows/README.md) |
 | iOS | 预留 | [apps/ios/README.md](apps/ios/README.md) |
 | Android | 预留 | [apps/android/README.md](apps/android/README.md) |
-| 鸿蒙 | 预留 | [apps/harmony/README.md](apps/harmony/README.md) |
+| 鸿蒙 | 多端工程框架已搭建（API 26，手机/平板/PC/手表 + 桌面/手表卡片，已编译通过，待真机验证） | [apps/harmony/README.md](apps/harmony/README.md) |
 
 各平台共用的同步服务端：[server/README.md](server/README.md)。
 
@@ -34,7 +34,7 @@ QuickTodo/
 │   ├── windows/            # Windows 原生客户端（Avalonia / .NET 9）
 │   ├── ios/                # iOS 版（预留）
 │   ├── android/            # Android 版（预留）
-│   └── harmony/            # 鸿蒙版（预留）
+│   └── harmony/            # 鸿蒙版（API 26 三层架构多端工程：common / features / products）
 ├── server/                 # 同步服务端（Python，共享）
 └── README.md
 ```
@@ -46,6 +46,7 @@ QuickTodo/
 - macOS：见 [apps/macos/README.md](apps/macos/README.md)。本地构建产物 `QuickTodo.app` 与 `.build/` 不纳入 Git。
 - 网页版：启动 `server/sync_server.py` 后打开服务地址；详见 [apps/web/README.md](apps/web/README.md)。
 - Windows：当前 1.6.1，见 [apps/windows/README.md](apps/windows/README.md)；全量包：[QuickTodo-1.6.1-win-x64.zip](https://quicktodo.askhow.top/download/QuickTodo-1.6.1-win-x64.zip)。
+- 鸿蒙：用 DevEco Studio（API 26 SDK）打开 `apps/harmony/`，配置自动签名后运行 `entry`（手机/平板/PC）或 `wearable`（手表），详见 [apps/harmony/README.md](apps/harmony/README.md)。
 - 服务端：在服务器上运行 `cd server && python3 sync_server.py --port 8787`，详见 [server/README.md](server/README.md)。
 
 ## 同步与数据

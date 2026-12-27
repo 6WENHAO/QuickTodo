@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "QuickTodo 手表模块"
+    },
+    {
+      "name": "WearableAbility_desc",
+      "value": "QuickTodo 手表待办"
+    },
+    {
+      "name": "WearableAbility_label",
+      "value": "QuickTodo"
+    },
+    {
+      "name": "WearableFormAbility_label",
+      "value": "QuickTodo 手表卡片"
+    },
+    {
+      "name": "WearableFormAbility_desc",
+      "value": "提供 QuickTodo 手表卡片"
+    },
+    {
+      "name": "WearableRectCard_display_name",
+      "value": "腕上待办"
+    },
+    {
+      "name": "WearableRectCard_desc",
+      "value": "手表矩形待办卡片"
+    },
+    {
+      "name": "WearableCircleCard_display_name",
+      "value": "待办概览"
+    },
+    {
+      "name": "WearableCircleCard_desc",
+      "value": "圆形待办数量概览卡片"
+    }
+  ]
+}

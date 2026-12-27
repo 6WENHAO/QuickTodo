@@ -1,0 +1,12 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "QuickTodo main entry HAP for phone, tablet and PC/2in1",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "common": "@module:common",
+    "todo_feature": "@module:todo_feature"
+  }
+}

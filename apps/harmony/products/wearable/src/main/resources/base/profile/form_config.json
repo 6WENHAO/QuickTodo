@@ -1,0 +1,64 @@
+{
+  "forms": [
+    {
+      "name": "WearableRectCard",
+      "displayName": "$string:WearableRectCard_display_name",
+      "description": "$string:WearableRectCard_desc",
+      "src": "./ets/widget/WearableRectCard.ets",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "2*3",
+        "3*3"
+      ],
+      "supportShapes": [
+        "rect"
+      ],
+      "supportDeviceTypes": [
+        "wearable"
+      ],
+      "previewImages": [
+        "$media:wear_rect_2x2",
+        "$media:wear_rect_2x3",
+        "$media:wear_rect_3x3"
+      ],
+      "renderingMode": "fullColor"
+    },
+    {
+      "name": "WearableCircleCard",
+      "displayName": "$string:WearableCircleCard_display_name",
+      "description": "$string:WearableCircleCard_desc",
+      "src": "./ets/widget/WearableCircleCard.ets",
+      "colorMode": "auto",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "1*1",
+      "supportDimensions": [
+        "1*1"
+      ],
+      "supportShapes": [
+        "circle"
+      ],
+      "supportDeviceTypes": [
+        "wearable"
+      ],
+      "previewImages": [
+        "$media:wear_circle_1x1"
+      ],
+      "renderingMode": "fullColor"
+    }
+  ]
+}

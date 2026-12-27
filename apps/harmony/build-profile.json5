@@ -1,0 +1,77 @@
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "C:\\Users\\82154\\.ohos\\config\\default_harmony_y_5qG3YabF8e2OddYRgbiN9M3vRaMGWMh-rNS-PMMSg=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "0000001B7DA8A68E90CF5F28DF118A2B40884FE2C07491F06390E767A7BCBA21776269254AB4BF868E6E6E",
+          "profile": "C:\\Users\\82154\\.ohos\\config\\default_harmony_y_5qG3YabF8e2OddYRgbiN9M3vRaMGWMh-rNS-PMMSg=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "C:\\Users\\82154\\.ohos\\config\\default_harmony_y_5qG3YabF8e2OddYRgbiN9M3vRaMGWMh-rNS-PMMSg=.p12",
+          "storePassword": "0000001B7F9D7690F4B23893E9997906A6B931111804E2861F934F1EFB3E36BDBE1C694BA68B5EA05E8F1C"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "compileSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "targetSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        },
+        "signingConfig": "default"
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "common",
+      "srcPath": "./common"
+    },
+    {
+      "name": "todo_feature",
+      "srcPath": "./features/todo"
+    },
+    {
+      "name": "entry",
+      "srcPath": "./products/default",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wearable",
+      "srcPath": "./products/wearable",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

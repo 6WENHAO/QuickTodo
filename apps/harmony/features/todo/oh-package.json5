@@ -1,0 +1,11 @@
+{
+  "name": "todo_feature",
+  "version": "1.0.0",
+  "description": "QuickTodo task UI feature HAR for phone, tablet and PC/2in1",
+  "main": "Index.ets",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "common": "@module:common"
+  }
+}

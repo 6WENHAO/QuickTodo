@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "QuickTodo 主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "QuickTodo 待办主界面"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "QuickTodo"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "QuickTodo 桌面卡片"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "提供 QuickTodo 桌面待办卡片"
+    },
+    {
+      "name": "DesktopWidgetCard_display_name",
+      "value": "待办速览"
+    },
+    {
+      "name": "DesktopWidgetCard_desc",
+      "value": "查看待办任务并在桌面直接勾选完成"
+    }
+  ]
+}

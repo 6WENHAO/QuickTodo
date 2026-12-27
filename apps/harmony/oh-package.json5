@@ -1,0 +1,10 @@
+{
+  "modelVersion": "6.1.1",
+  "name": "quicktodo",
+  "version": "0.1.0",
+  "description": "QuickTodo HarmonyOS API 26 multi-device application",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}
