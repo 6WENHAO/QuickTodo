@@ -26,6 +26,63 @@ function routeParams(want: Want): Record<string, Object> | null {
   return p;
 }
 
+function decodeShareParam(raw: string): string {
+  try {
+    return decodeURIComponent(raw.split('+').join(' '));
+  } catch (e) {
+    return raw;
+  }
+}
+
+/** Reads quicktodo://import?link=<share page URL> from browser deep links. */
+function shareImportLinkFromWant(want: Want): string {
+  const rawUri: string = want.uri ?? '';
+  let link: string = '';
+  if (rawUri.length > 0) {
+    const q: number = rawUri.indexOf('?');
+    if (q >= 0) {
+      const head: string = rawUri.substring(0, q).toLowerCase();
+      if (head.startsWith('quicktodo://import')) {
+        let query: string = rawUri.substring(q + 1);
+        const hash: number = query.indexOf('#');
+        if (hash >= 0) {
+          query = query.substring(0, hash);
+        }
+        const pairs: string[] = query.split('&');
+        for (let i: number = 0; i < pairs.length; i++) {
+          const part: string = pairs[i];
+          const eq: number = part.indexOf('=');
+          if (eq > 0 && part.substring(0, eq).toLowerCase() === 'link') {
+            link = decodeShareParam(part.substring(eq + 1));
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (link.length === 0) {
+    const params: Record<string, Object> | undefined = want.parameters;
+    if (params !== undefined && params !== null) {
+      const raw: Object | undefined = params['link'];
+      if (typeof raw === 'string') {
+        link = raw as string;
+      }
+    }
+  }
+  return link.trim();
+}
+
+function applyShareImportWant(want: Want): void {
+  const link: string = shareImportLinkFromWant(want);
+  if (link.length === 0) {
+    return;
+  }
+  AppStorage.setOrCreate('shareImportLink', link);
+  const prev: number = (AppStorage.get('shareImportSeq') as number) ?? 0;
+  AppStorage.setOrCreate('shareImportSeq', prev + 1);
+  hilog.info(DOMAIN, TAG, 'handled share import link');
+}
+
 function applyCardRoute(context: Context, want: Want): void {
   const params: Record<string, Object> | null = routeParams(want);
   if (params === null) {
@@ -58,6 +115,8 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('routerTab', -1);
     AppStorage.setOrCreate('routerTag', '');
     AppStorage.setOrCreate('routerTaskId', '');
+    AppStorage.setOrCreate('shareImportSeq', 0);
+    AppStorage.setOrCreate('shareImportLink', '');
     TodoStore.getInstance().init(this.context);
     let systemDark: boolean = false;
     try {
@@ -70,11 +129,13 @@ export default class EntryAbility extends UIAbility {
     const mode: number = TodoStore.getInstance().getThemeMode();
     AppStorage.setOrCreate('qtDark', mode === 2 || (mode === 0 && systemDark));
     applyCardRoute(this.context, want);
+    applyShareImportWant(want);
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    // launchType is singleton: route card taps here when the UIAbility already exists.
+    // launchType is singleton: route card taps and quicktodo:// share imports here when the UIAbility already exists.
     applyCardRoute(this.context, want);
+    applyShareImportWant(want);
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {

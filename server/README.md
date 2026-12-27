@@ -36,7 +36,7 @@
 
 Mac 客户端每条待办行的「更多操作（⋯）」菜单里有「分享链接」，点击后会调用 `POST /api/share`，生成随机 token 的只读链接并复制到剪贴板；默认 7 天有效，`expiresInDays` 可为 1–365 天。链接只包含任务快照（标题、优先级、截止/完成时间、标签、进度），不包含同步用户名；分享页无编辑入口。过期或无效 token 返回 404，过期文件会被清理。
 
-分享页上的「导入到 QuickTodo」按钮调用 `quicktodo://import?link=<分享页 URL>`，由 macOS 版客户端读取 `GET /api/share/<token>` 并新建一条本地待办（可重复导入）。
+分享页上的「导入到 QuickTodo」按钮调用 `quicktodo://import?link=<分享页 URL>`；页面按浏览器 UA 识别平台并提示对应客户端，macOS、Windows 与鸿蒙版客户端都注册了 `quicktodo://`，由各自 App 读取 `GET /api/share/<token>` 并新建本地待办（可重复导入）。Windows 需至少启动过一次以写入协议注册表。
 
 ## 更新源
 

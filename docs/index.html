@@ -213,7 +213,7 @@ GET /api/share/&lt;token&gt;
 GET /api/inbox?user=bob → {"inbox":[{"id":"…","token":"…","from":"alice","kind":"tag","tag":"工作","count":2,"at":…,"expiresAt":…}]}
 POST /api/inbox/dismiss {"user":"bob","id":"…"} → {"ok":true,"removed":true,"inbox":[]}</code></pre>
       <h3>从链接一键导入</h3>
-      <p>打开分享页，点击「导入到 QuickTodo」：浏览器会通过 <code>quicktodo://import?link=…</code> 唤起 macOS 客户端，读取 <code>/api/share/&lt;token&gt;</code> 快照并新建一条本地待办。即使 App 尚未运行，也能冷启动后完成导入。</p>
+      <p>打开分享页，点击「导入到 QuickTodo」：页面会根据浏览器所在平台（macOS / Windows / 鸿蒙）提示对应客户端，并通过 <code>quicktodo://import?link=…</code> 唤起本机安装的 QuickTodo App，读取 <code>/api/share/&lt;token&gt;</code> 快照并新建一条本地待办。即使 App 尚未运行，也能冷启动后完成导入；Windows 版需至少启动过一次以注册协议。</p>
       <ul>
         <li>保留标题、重要性、截止日期、标签、进度和完成状态。</li>
         <li>重新生成新的本地 UUID；同一链接可以重复导入。</li>
@@ -238,7 +238,7 @@ POST /api/inbox/dismiss {"user":"bob","id":"…"} → {"ok":true,"removed":true,
         <li>修改自动保存到同一个 <code>/api/sync</code>，每 20 秒自动刷新；顶部显示同步状态，可切换用户名。</li>
         <li>自动标签规则：顶栏「标签规则」可设置多个匹配词及匹配字段（标题 / 进度步骤），保存待办时自动补标签。</li>
         <li>响应式布局：桌面为深绿侧边栏 + 主工作区，手机将视图折叠为顶部横向导航。</li>
-        <li>打开 <code>/share/&lt;token&gt;</code> 是只读分享页：单任务包含「导入到 QuickTodo」按钮，标签分享包含「导入整个标签到 QuickTodo」。</li>
+        <li>打开 <code>/share/&lt;token&gt;</code> 是只读分享页：单任务包含「导入到 QuickTodo」按钮，标签分享包含「导入整个标签到 QuickTodo」；点击后按平台（macOS / Windows / 鸿蒙）唤起对应的 QuickTodo 客户端导入。</li>
       </ul>
     </section>
 

@@ -27,6 +27,7 @@ import {
   normalizeTodo,
   qtAccentColor,
   qtTheme,
+  shareSnapshotToWires,
   todayLabel
 } from 'common';
 
@@ -43,6 +44,54 @@ interface SettingRouteParam {
 
 /** 列表底部留白，让最后一条待办能滚到悬浮导航与「+」按钮上方，滚到底时把这段空间拉出来。 */
 const LIST_END_SPACE: number = 160;
+
+interface ShareImportTarget {
+  baseUrl: string;
+  token: string;
+}
+
+/** 从分享页 URL（https://host/share/<token>）解析出服务端地址与分享 token。 */
+function parseShareImportTarget(link: string): ShareImportTarget | null {
+  const s: string = link.trim();
+  const lower: string = s.toLowerCase();
+  let prefix: string = '';
+  if (lower.startsWith('https://')) {
+    prefix = s.substring(0, 8);
+  } else if (lower.startsWith('http://')) {
+    prefix = s.substring(0, 7);
+  } else {
+    return null;
+  }
+  const rest: string = s.substring(prefix.length);
+  const slash: number = rest.indexOf('/');
+  if (slash <= 0) {
+    return null;
+  }
+  const baseUrl: string = prefix + rest.substring(0, slash);
+  let path: string = rest.substring(slash);
+  const q: number = path.indexOf('?');
+  if (q >= 0) {
+    path = path.substring(0, q);
+  }
+  const hash: number = path.indexOf('#');
+  if (hash >= 0) {
+    path = path.substring(0, hash);
+  }
+  while (path.endsWith('/')) {
+    path = path.substring(0, path.length - 1);
+  }
+  const marker: string = '/share/';
+  const idx: number = path.lastIndexOf(marker);
+  if (idx < 0) {
+    return null;
+  }
+  const token: string = path.substring(idx + marker.length);
+  if (token.length === 0 || token.indexOf('/') >= 0) {
+    return null;
+  }
+  const target: ShareImportTarget = { baseUrl: baseUrl, token: token };
+  return target;
+}
 
 /** Flattened row for the todo tab so LazyForEach only builds visible rows (fast view switching). */
 interface TodoRow {
@@ -661,8 +710,11 @@ export struct MainShell {
   @StorageLink('qtAccent') accent: number = 0;
   @StorageLink('qtSystemDark') @Watch('onSystemDarkChanged') systemDark: boolean = false;
   @StorageLink('routerSeq') @Watch('handleRouterEvent') routerSeq: number = 0;
+  @StorageLink('shareImportSeq') @Watch('onShareImportEvent') shareImportSeq: number = 0;
+  @StorageLink('shareImportLink') shareImportLink: string = '';
 
   private readonly monitor: HoldingHandMonitor = new HoldingHandMonitor();
+  private readonly tabsController: TabsController = new TabsController();
   private readonly navStack: NavPathStack = new NavPathStack();
   private readonly todoStack: NavPathStack = new NavPathStack();
   private readonly tagsStack: NavPathStack = new NavPathStack();
@@ -676,6 +728,7 @@ export struct MainShell {
   private clearDoneTimer: number = -1;
   private unsubscribeStore: (() => void) | null = null;
   private doneFoldInit: boolean = false;
+  private lastShareImportSeq: number = 0;
 
   // Official immersive materials (API 26 uiMaterial / systemMaterial), cached and reused.
   // Effective scopes per official docs: Navigation/NavDestination title bar, bottom floating Tabs bar,
@@ -856,6 +909,7 @@ export struct MainShell {
       }
     );
     this.handleRouterEvent();
+    this.handleShareImport();
     this.refreshInbox();
     this.syncRemoteTagRules();
   }
@@ -884,22 +938,117 @@ export struct MainShell {
     const tabVal: Object | undefined = AppStorage.get('routerTab');
     const tagVal: Object | undefined = AppStorage.get('routerTag');
     const taskVal: Object | undefined = AppStorage.get('routerTaskId');
+    let targetTab: number = this.currentTab;
     if (typeof tabVal === 'number') {
-      this.currentTab = Math.max(0, Math.min(3, tabVal as number));
+      targetTab = Math.max(0, Math.min(3, tabVal as number));
     }
     if (typeof tagVal === 'string') {
       this.selectedTag = tagVal as string;
       if (this.selectedTag.length > 0) {
-        this.currentTab = 1;
+        targetTab = 1;
       }
     }
     if (typeof taskVal === 'string') {
       this.focusTaskId = taskVal as string;
       if (this.focusTaskId.length > 0) {
-        this.currentTab = 0;
+        targetTab = 0;
       }
     }
+    this.switchTab(targetTab);
     this.refreshAll();
+  }
+
+  /** Tabs 的当前页只靠 controller 驱动，编程式切页（卡片路由、深链导入、加号）必须同时调用它。 */
+  private switchTab(index: number): void {
+    const target: number = Math.max(0, Math.min(3, index));
+    this.currentTab = target;
+    try {
+      this.tabsController.changeIndex(target);
+    } catch (e) {
+      // Tabs 尚未挂载时忽略，状态本身已更新。
+    }
+  }
+
+  private onShareImportEvent(): void {
+    this.handleShareImport();
+  }
+
+  private showShareImportDialog(title: string, message: string): void {
+    try {
+      this.getUIContext().showAlertDialog({
+        title: title,
+        message: message,
+        autoCancel: true,
+        alignment: DialogAlignment.Center,
+        confirm: {
+          value: '好',
+          action: () => {
+          }
+        }
+      });
+    } catch (e) {
+      // 窗口尚未就绪时忽略提示，导入本身已完成。
+    }
+  }
+
+  private async handleShareImport(): Promise<void> {
+    const seq: number = this.shareImportSeq;
+    if (seq <= 0 || seq === this.lastShareImportSeq) {
+      return;
+    }
+    this.lastShareImportSeq = seq;
+    const link: string = this.shareImportLink;
+    const target: ShareImportTarget | null = parseShareImportTarget(link);
+    if (target === null) {
+      this.showShareImportDialog('无法导入分享', '链接格式无法识别，请从分享页面重新点击导入。');
+      return;
+    }
+    try {
+      const snap: ShareSnapshot = await TodoShareService.fetchShareSnapshot(target.baseUrl, target.token);
+      const wires: TodoItemWire[] = shareSnapshotToWires(snap);
+      if (wires.length === 0) {
+        this.showShareImportDialog('无法导入分享', '分享内容为空或格式无法识别。');
+        return;
+      }
+      const count: number = TodoStore.getInstance().importShareTasks(wires);
+      if (count === 0) {
+        this.showShareImportDialog('无法导入分享', '分享内容为空或格式无法识别。');
+        return;
+      }
+      let hasActive: boolean = false;
+      for (let i: number = 0; i < wires.length; i++) {
+        if (wires[i].done !== true) {
+          hasActive = true;
+          break;
+        }
+      }
+      this.selectedTag = '';
+      this.searchKeyword = '';
+      if (hasActive) {
+        this.switchTab(0);
+        this.todoViewMode = 0;
+      } else {
+        this.doneSegment = 0;
+        this.switchTab(2);
+      }
+      this.syncStatusText = `已导入 ${count} 条分享待办`;
+      const title: string = snap.kind === 'tag' ? `已导入标签 #${snap.tag}` : '已导入待办';
+      let message: string = `共 ${count} 条待办已添加到 QuickTodo。`;
+      if (snap.kind !== 'tag') {
+        const firstTitle: string = (wires[0].title ?? '').trim();
+        message = firstTitle.length > 0
+          ? `“${firstTitle}”已添加到 QuickTodo。`
+          : '已添加到 QuickTodo。';
+      }
+      this.showShareImportDialog(title, message);
+    } catch (e) {
+      let message: string = '分享链接可能已失效，或网络连接异常。';
+      const err: Error = e as Error;
+      if (err !== null && err !== undefined && typeof err.message === 'string' && err.message.indexOf('404') >= 0) {
+        message = '分享链接已失效或不存在。';
+      }
+      this.showShareImportDialog('导入失败', message);
+    }
   }
 
   private refreshAll(): void {
@@ -1220,7 +1369,7 @@ export struct MainShell {
   }
 
   private openAddSheet(): void {
-    this.currentTab = 0;
+    this.switchTab(0);
     this.openTodoSheet('');
   }
 
@@ -1371,9 +1520,7 @@ export struct MainShell {
   private async importInboxItem(item: InboxItem): Promise<void> {
     try {
       const snap: ShareSnapshot = await TodoShareService.fetchShareSnapshot(this.syncUrl, item.token);
-      const wires: TodoItemWire[] = snap.kind === 'tag'
-        ? snap.tasks
-        : (snap.task !== null ? [snap.task] : []);
+      const wires: TodoItemWire[] = shareSnapshotToWires(snap);
       const count: number = TodoStore.getInstance().importShareTasks(wires);
       await TodoShareService.dismissInbox(this.syncUrl, this.syncUser, item.id);
       this.inboxItems = this.inboxItems.filter((x: InboxItem) => x.id !== item.id);
@@ -2571,7 +2718,7 @@ export struct MainShell {
   build() {
     Navigation(this.navStack) {
       Stack({ alignContent: this.holdingSide === 'left' ? Alignment.BottomStart : Alignment.BottomEnd }) {
-        Tabs({ barPosition: BarPosition.End }) {
+        Tabs({ barPosition: BarPosition.End, controller: this.tabsController }) {
         TabContent() {
           this.TodoPanel()
         }

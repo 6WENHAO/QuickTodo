@@ -786,9 +786,9 @@ def render_share_page(record):
         bits.append('</ul>')
     if t.get("done") and not t.get("completedAt"):
         bits.append('<div class="donebox">已完成</div>')
-    bits.append('<a id="qt-import" class="import" href="#">导入到 QuickTodo</a>')
-    bits.append('<div class="note">需要 macOS 版 QuickTodo；点击后会唤起 App 并导入为一条新待办。</div>')
-    bits.append('<script>(function(){var a=document.getElementById("qt-import");if(a){a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);}})();</script>')
+    bits.append('<a id="qt-import" class="import" href="#" data-action="并导入为一条新待办。">导入到 QuickTodo</a>')
+    bits.append('<div id="qt-import-note" class="note">点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），并导入为一条新待办。</div>')
+    bits.append('<script>(function(){var a=document.getElementById("qt-import");if(!a)return;var note=document.getElementById("qt-import-note");var ua=(navigator.userAgent||"")+" "+(navigator.platform||"");var plat=/HarmonyOS|OpenHarmony|ArkWeb|HMSCore/i.test(ua)?"harmony":(/Windows/i.test(ua)?"windows":(/Macintosh|Mac OS X|MacIntel/i.test(ua)?"mac":"other"));var names={mac:" macOS ",windows:" Windows ",harmony:"鸿蒙"};var suffix=a.getAttribute("data-action")||"并导入待办。";a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);if(note){note.textContent=names[plat]?("点击后会打开"+names[plat]+"版 QuickTodo，"+suffix):("点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），"+suffix);}})();</script>')
     bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
     return _share_page("QuickTodo · 分享的待办", ''.join(bits))
 
@@ -824,9 +824,9 @@ def render_tag_share_page(record):
                 bits.append('<li' + cl + '>' + ('✓ ' if step.get('done') else '○ ') + e(step.get('title', '')) + '</li>')
             bits.append('</ol></details>')
         bits.append('</article>')
-    bits.append('<a id="qt-import" class="import" href="#">导入整个标签到 QuickTodo</a>')
-    bits.append('<div class="note">需要安装 QuickTodo 桌面版；点击后会打开 App 并导入这 ' + str(len(tasks)) + ' 条待办。</div>')
-    bits.append('<script>(function(){var a=document.getElementById("qt-import");if(a){a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);}})();</script>')
+    bits.append('<a id="qt-import" class="import" href="#" data-action="并导入这 ' + str(len(tasks)) + ' 条待办。">导入整个标签到 QuickTodo</a>')
+    bits.append('<div id="qt-import-note" class="note">点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），并导入这 ' + str(len(tasks)) + ' 条待办。</div>')
+    bits.append('<script>(function(){var a=document.getElementById("qt-import");if(!a)return;var note=document.getElementById("qt-import-note");var ua=(navigator.userAgent||"")+" "+(navigator.platform||"");var plat=/HarmonyOS|OpenHarmony|ArkWeb|HMSCore/i.test(ua)?"harmony":(/Windows/i.test(ua)?"windows":(/Macintosh|Mac OS X|MacIntel/i.test(ua)?"mac":"other"));var names={mac:" macOS ",windows:" Windows ",harmony:"鸿蒙"};var suffix=a.getAttribute("data-action")||"并导入待办。";a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);if(note){note.textContent=names[plat]?("点击后会打开"+names[plat]+"版 QuickTodo，"+suffix):("点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），"+suffix);}})();</script>')
     bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
     return _share_page("QuickTodo · #" + tag + " 的分享", ''.join(bits))
 

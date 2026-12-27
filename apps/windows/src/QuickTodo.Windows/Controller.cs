@@ -1248,14 +1248,24 @@ public sealed class Controller
 
     private static string? ParseImportLink(string url)
     {
-        if (!url.StartsWith("quicktodo://import", StringComparison.OrdinalIgnoreCase)) return null;
-        var idx = url.IndexOf("link=", StringComparison.OrdinalIgnoreCase);
-        if (idx < 0) return null;
-        var raw = url[(idx + 5)..];
-        var amp = raw.IndexOf('&');
-        if (amp >= 0) raw = raw[..amp];
-        try { raw = Uri.UnescapeDataString(raw); } catch { }
-        return raw.Trim().Length == 0 ? null : raw.Trim();
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var trimmed = url.Trim().Trim('"');
+        if (!trimmed.StartsWith("quicktodo://import", StringComparison.OrdinalIgnoreCase)) return null;
+        var q = trimmed.IndexOf('?');
+        if (q < 0) return null;
+        var query = trimmed[(q + 1)..];
+        var hash = query.IndexOf('#');
+        if (hash >= 0) query = query[..hash];
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            if (eq <= 0 || !part[..eq].Equals("link", StringComparison.OrdinalIgnoreCase)) continue;
+            var raw = part[(eq + 1)..];
+            try { raw = Uri.UnescapeDataString(raw); } catch { }
+            var link = raw.Trim();
+            return link.Length == 0 ? null : link;
+        }
+        return null;
     }
 
     /// <summary>第二个实例经管道转来的命令（UI 线程上调用）。</summary>
