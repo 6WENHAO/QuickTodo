@@ -63,7 +63,7 @@
     <section id="overview" class="hero-section">
       <p class="eyebrow">QUICKTODO / DOCUMENTATION</p>
       <h1>把下一步，放在最顺手的地方。</h1>
-      <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS 与 Windows 原生客户端、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、好友直接分享、收件箱、一键导入和自动更新。</p>
+      <p class="lede">QuickTodo 是一款轻量的跨平台待办应用：macOS、Windows 与鸿蒙原生客户端、网页版与自托管同步服务端。支持标签、截止日期、进度清单、归档、只读分享链接、好友直接分享、收件箱、一键导入和自动更新。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://quicktodo.askhow.top/download/QuickTodo-1.6.0.dmg">下载 macOS 1.6.0</a>
         <a class="btn" href="https://quicktodo.askhow.top/download/QuickTodo-1.6.1-win-x64.zip">下载 Windows 1.6.1</a>
@@ -93,11 +93,11 @@
           <tr><td>Windows</td><td><span class="badge ok">已实现</span></td><td>Avalonia 原生客户端（按 mac 版界面移植），<a href="https://quicktodo.askhow.top/download/QuickTodo-1.6.1-win-x64.zip">下载 .zip</a>（v1.6.1）· <code>apps/windows/</code></td></tr>
           <tr><td>iOS</td><td><span class="badge">预留</span></td><td><code>apps/ios/</code></td></tr>
           <tr><td>Android</td><td><span class="badge">预留</span></td><td><code>apps/android/</code></td></tr>
-          <tr><td>鸿蒙</td><td><span class="badge">预留</span></td><td><code>apps/harmony/</code></td></tr>
+          <tr><td>鸿蒙</td><td><span class="badge ok">已实现</span></td><td>HarmonyOS API 26 多端客户端（手机 / 平板 / PC / 手表 + 卡片），<a href="https://github.com/6WENHAO/QuickTodo/blob/main/apps/harmony/README.md">README</a> · <code>apps/harmony/</code></td></tr>
         </tbody>
       </table>
       </div>
-      <p>各平台共享同一套同步 API 与数据格式。当前仓库实现了 macOS、Windows 客户端和网页版。</p>
+      <p>各平台共享同一套同步 API 与数据格式。当前仓库实现了 macOS、Windows、鸿蒙客户端和网页版。</p>
     </section>
 
     <section id="quickstart">
@@ -214,6 +214,7 @@ GET /api/inbox?user=bob → {"inbox":[{"id":"…","token":"…","from":"alice","
 POST /api/inbox/dismiss {"user":"bob","id":"…"} → {"ok":true,"removed":true,"inbox":[]}</code></pre>
       <h3>从链接一键导入</h3>
       <p>打开分享页，点击「导入到 QuickTodo」：页面会根据浏览器所在平台（macOS / Windows / 鸿蒙）提示对应客户端，并通过 <code>quicktodo://import?link=…</code> 唤起本机安装的 QuickTodo App，读取 <code>/api/share/&lt;token&gt;</code> 快照并新建一条本地待办。即使 App 尚未运行，也能冷启动后完成导入；Windows 版需至少启动过一次以注册协议。</p>
+      <p>如果浏览器无法唤起客户端（常见原因是还没安装）：分享页的导入按钮下方会一直显示「还没有安装 QuickTodo？」下载指引，提供当前 macOS / Windows 直链（从 <code>/api/update</code> 的 <code>dmg</code> / <code>windows</code> 读取），以及鸿蒙版安装说明和全部平台入口。安装并打开一次客户端后，再回来点「导入到 QuickTodo」即可。</p>
       <ul>
         <li>保留标题、重要性、截止日期、标签、进度和完成状态。</li>
         <li>重新生成新的本地 UUID；同一链接可以重复导入。</li>
@@ -398,7 +399,7 @@ python3 sync_server.py --port 8787</code></pre>
 │   ├── windows/            # Windows 原生客户端（Avalonia）
 │   ├── ios/                # 预留
 │   ├── android/            # 预留
-│   └── harmony/            # 预留
+│   └── harmony/            # 鸿蒙原生客户端（API 26）
 ├── server/                 # Python 同步服务端
 ├── docs/                   # 本 GitHub Pages 文档站
 └── README.md</code></pre>
@@ -413,12 +414,13 @@ python3 sync_server.py --port 8787</code></pre>
       <details><summary>数据存在哪里？怎么备份？</summary><p>macOS 本地在 <code>~/Library/Application Support/QuickTodo/tasks.json</code>；服务端在 <code>data/</code> 目录，复制整个目录即可。</p></details>
       <details><summary>用户名算密码吗？</summary><p>不算。用户名不是认证凭据；服务端没有登录系统，公网使用时请勿在用户名中使用敏感信息。</p></details>
       <details><summary>为什么首次打开 macOS 版会提示开发者无法验证？</summary><p>当前构建为 ad-hoc 签名而不是 Apple Developer ID 公证。右键 App →「打开」即可。</p></details>
-      <details><summary>Windows / iOS / Android / 鸿蒙现在可用吗？</summary><p>目前 macOS、网页版和 Windows 可用；iOS / Android / 鸿蒙目录还是预留占位。</p></details>
+      <details><summary>Windows / iOS / Android / 鸿蒙现在可用吗？</summary><p>目前 macOS、网页版、Windows 和鸿蒙可用；iOS / Android 目录还是预留占位。</p></details>
     </section>
 
     <section id="changelog">
       <h2>更新日志</h2>
       <div class="timeline">
+        <article><span>2026-12-28</span><h3>分享页下载指引</h3><p>分享页在「导入到 QuickTodo」按钮下方新增「还没有安装 QuickTodo？」下载指引：提供最新 macOS / Windows 下载直链、鸿蒙版安装说明与全部平台入口。</p></article>
         <article><span>2026-12-26</span><h3>Windows 1.6.1</h3><p>修复托盘图标注册与显示；设置页保持展开并同步悬停状态；窗口缩放不再跳动，弹窗锚定托盘图标并修正 DPI / 工作区定位；修复深色主题可读性与焦点输入导致的崩溃；悬停加入防抖，折叠 / 展开改为单层淡入。</p></article>
         <article><span>2026-12-23</span><h3>v1.6.0</h3><p>分享可直接发给 QuickTodo 用户名：支持保存好友、下次直接选择；对方在顶栏「收件箱」收到并一键导入或忽略。macOS、Windows、网页版均支持。</p></article>
         <article><span>2026-12-23</span><h3>v1.5.0</h3><p>标签视图的每个标签分组标题右侧新增「分享」：可把该标签下全部未完成待办生成 7 天只读分享页，并可一键导入整个标签；macOS、Windows 和网页版均支持。</p></article>

@@ -742,6 +742,11 @@ def _share_page(title, body):
             'li.done{color:var(--muted);text-decoration:line-through}'
             '.import{display:inline-block;margin:24px 0 4px;padding:10px 18px;border-radius:10px;background:var(--tint);color:#fff;text-decoration:none;font-weight:700}'
             '.note{color:var(--muted);font-size:12px;margin-top:6px}'
+            '.install-help{margin-top:16px;padding:12px 14px;border:1px dashed var(--line);border-radius:10px;background:#f8fbfa;font-size:12.5px;line-height:1.65;color:var(--muted)}'
+            '.install-help b{color:var(--ink)}'
+            '.install-links{margin-top:7px;display:flex;flex-wrap:wrap;gap:12px}'
+            '.install-links a{color:var(--tint);font-weight:700;text-decoration:none}'
+            '.install-links a:hover{text-decoration:underline}'
             '.donebox{margin-top:18px;padding:12px 14px;border-radius:10px;background:#eef8f4;color:var(--tint);font-weight:600}'
             'footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}'
             '.missing{padding:56px 28px;text-align:center}h1{font-size:22px}'
@@ -757,6 +762,23 @@ def _share_page(title, body):
             '.share-steps li{padding:3px 0;border:0;font-size:13px}'
             '.share-steps li.done{text-decoration:line-through;color:var(--muted)}'
             '</style></head><body><main><div class="card">' + body + '</div></main></body></html>')
+
+
+def _share_download_help():
+    """分享页的下载指引：浏览器无法可靠检测是否已安装，所以常显下载入口。"""
+    info = update_manifest() or {}
+    def local(value):
+        return value if isinstance(value, str) and value.startswith("/download/") and not any(c in value for c in '<>"') else ""
+    links = []
+    dmg = local(info.get("dmg"))
+    win = local(info.get("windows"))
+    if dmg: links.append('<a href="' + html.escape(dmg, quote=True) + '">下载 macOS 版</a>')
+    if win: links.append('<a href="' + html.escape(win, quote=True) + '">下载 Windows 版</a>')
+    links.append('<a href="https://github.com/6WENHAO/QuickTodo/blob/main/apps/harmony/README.md" target="_blank" rel="noopener">鸿蒙版安装说明</a>')
+    links.append('<a href="/">全部平台</a>')
+    return ('<div class="install-help"><b>还没有安装 QuickTodo？</b> '
+            '点击上面的按钮会打开已安装的客户端；如果没反应，请先下载对应客户端并打开一次后再回来点「导入」。'
+            '<div class="install-links">' + ' · '.join(links) + '</div></div>')
 
 
 def render_share_page(record):
@@ -788,6 +810,7 @@ def render_share_page(record):
         bits.append('<div class="donebox">已完成</div>')
     bits.append('<a id="qt-import" class="import" href="#" data-action="并导入为一条新待办。">导入到 QuickTodo</a>')
     bits.append('<div id="qt-import-note" class="note">点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），并导入为一条新待办。</div>')
+    bits.append(_share_download_help())
     bits.append('<script>(function(){var a=document.getElementById("qt-import");if(!a)return;var note=document.getElementById("qt-import-note");var ua=(navigator.userAgent||"")+" "+(navigator.platform||"");var plat=/HarmonyOS|OpenHarmony|ArkWeb|HMSCore/i.test(ua)?"harmony":(/Windows/i.test(ua)?"windows":(/Macintosh|Mac OS X|MacIntel/i.test(ua)?"mac":"other"));var names={mac:" macOS ",windows:" Windows ",harmony:"鸿蒙"};var suffix=a.getAttribute("data-action")||"并导入待办。";a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);if(note){note.textContent=names[plat]?("点击后会打开"+names[plat]+"版 QuickTodo，"+suffix):("点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），"+suffix);}})();</script>')
     bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
     return _share_page("QuickTodo · 分享的待办", ''.join(bits))
@@ -826,6 +849,7 @@ def render_tag_share_page(record):
         bits.append('</article>')
     bits.append('<a id="qt-import" class="import" href="#" data-action="并导入这 ' + str(len(tasks)) + ' 条待办。">导入整个标签到 QuickTodo</a>')
     bits.append('<div id="qt-import-note" class="note">点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），并导入这 ' + str(len(tasks)) + ' 条待办。</div>')
+    bits.append(_share_download_help())
     bits.append('<script>(function(){var a=document.getElementById("qt-import");if(!a)return;var note=document.getElementById("qt-import-note");var ua=(navigator.userAgent||"")+" "+(navigator.platform||"");var plat=/HarmonyOS|OpenHarmony|ArkWeb|HMSCore/i.test(ua)?"harmony":(/Windows/i.test(ua)?"windows":(/Macintosh|Mac OS X|MacIntel/i.test(ua)?"mac":"other"));var names={mac:" macOS ",windows:" Windows ",harmony:"鸿蒙"};var suffix=a.getAttribute("data-action")||"并导入待办。";a.href="quicktodo://import?link="+encodeURIComponent(location.origin+location.pathname);if(note){note.textContent=names[plat]?("点击后会打开"+names[plat]+"版 QuickTodo，"+suffix):("点击后会打开当前平台的 QuickTodo 客户端（支持 macOS、Windows 与鸿蒙），"+suffix);}})();</script>')
     bits.append('<footer>此页面为只读快照，不能修改。分享链接到期后自动失效；不含同步用户名。</footer>')
     return _share_page("QuickTodo · #" + tag + " 的分享", ''.join(bits))
